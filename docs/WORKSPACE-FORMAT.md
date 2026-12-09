@@ -26,3 +26,6 @@ Run npm ci, npm test, npm run build and browser tests per R0 runbook. CI runs Ch
 - FileSystemFileHandle.createWritable: https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createWritable
 - Storage quotas/eviction: https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria
 - R1 domain specification and ports; no expanded R3 carrier claims.
+
+## Forward version policy (owner decision during R3)
+Version 1 is the approved R2/R3 working contract, not a promise of indefinite old-version support. Future authorized versions may replace the schema and retire legacy adapters without backward compatibility. Explicitly reject unsupported versions; leave old archives and databases untouched; document breaking changes and preserve/export existing data before any destructive update. Existing R2 evidence and native-picker R8 deferral remain intact. RF-I01–RF-I12 and customer-owned read/export protections still apply.
