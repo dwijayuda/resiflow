@@ -4,8 +4,9 @@ import {GRID,regionRef,validateDocument,type Document,type Region,type Unit,type
 export const AUTOMATIC_PROFILE_ENABLED=false;
 export function spxCandidate(raw:string):string|null{
  // Deliberately narrow SPXID hypothesis, not a verified carrier-wide grammar.
- const s=raw.trim().toUpperCase();
- return /^SPXID[0-9]{10,18}$/.test(s)?s:null;
+ const rawToken=raw.trim();
+ if(!/^[A-Za-z0-9]+$/.test(rawToken))return null;
+ const s=rawToken.toUpperCase();return /^SPXID[0-9]{10,18}$/.test(s)?s:null;
 }
 export function textCandidates(raw:string):string[]{
  // Exact token boundaries; no concatenation of arbitrary text items or fuzzy aliases.
@@ -17,7 +18,7 @@ export function textCandidates(raw:string):string[]{
 }
 export type CandidateEvidence={text:string[];decoded:string[];errors:string[]};
 export function suggestion(e:CandidateEvidence):string|null{
- const a=[...new Set(e.text)],b=[...new Set(e.decoded.map(s=>s.trim().toUpperCase()))];
+ const a=[...new Set(e.text)],b=[...new Set(e.decoded.map(s=>spxCandidate(s)??'!unrecognized:'+s))];
  return e.errors.length===0&&a.length===1&&b.length===1&&a[0]===b[0]&&spxCandidate(a[0])?a[0]:null;
 }
 export type DraftRegion={region:Region;carrier:string;code:string;group:string;reason:string};
@@ -51,6 +52,7 @@ export function manualClassification(doc:Document,draft:DraftRegion[]):Extract<C
    requireThat(d.reason.trim().length>0&&d.reason.length<=500,'Alasan pengecualian wajib');r.reason=d.reason.trim();
   }
   if(r.kind==='component'){
+   requireThat(/^[A-Za-z][A-Za-z0-9-]{0,31}$/.test(d.carrier.trim())&&/^[A-Za-z0-9]{8,32}$/.test(d.code.trim()),'Identitas ASCII wajib');
    const identity:Identity={carrier:d.carrier.trim().toLowerCase(),code:d.code.trim().toUpperCase()};
    requireThat(/^[a-z][a-z0-9-]{0,31}$/.test(identity.carrier)&&/^[A-Z0-9]{8,32}$/.test(identity.code)&&/\d/.test(identity.code),'Identitas resi tidak valid');
    requireThat(d.reason.trim().length>0&&d.reason.length<=500,'Alasan pemeriksaan wajib');
