@@ -73,16 +73,21 @@ export function references(w:Workspace):Map<string,number>{
  return m;
 }
 export async function digest(bytes:Uint8Array):Promise<string>{return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes)))].map(n=>n.toString(16).padStart(2,'0')).join('');}
+async function manifestBytes(input:Bundle){const metadata=enc.encode(JSON.stringify(input.workspace));return enc.encode(JSON.stringify({format:'resiflow',version:1,workspace:input.workspace,workspaceHash:await digest(metadata),blobs:input.blobs.map(b=>({hash:b.sha256,size:b.bytes.length})).sort((a,b)=>a.hash.localeCompare(b.hash))}));}
 export async function validateBundle(input:Bundle,pdfCheck?:(bytes:Uint8Array,pages:number)=>Promise<void>){
  validateWorkspace(input.workspace);const refs=references(input.workspace);
  assert(arr(input.blobs,MAX_ENTRIES-1)&&refs.size===input.blobs.length,'blob count');
  let size=0;const seen=new Set<string>();
  for(const b of input.blobs){assert(isHash(b.sha256)&&b.bytes instanceof Uint8Array&&b.bytes.length>0&&b.bytes.length<=MAX_ENTRY&&refs.has(b.sha256)&&!seen.has(b.sha256),'blob reference/bound');seen.add(b.sha256);size+=b.bytes.length;assert(size<=MAX_ARCHIVE-MAX_META,'workspace binary limit');assert(await digest(b.bytes)===b.sha256,'SHA-256 mismatch');if(pdfCheck)await pdfCheck(b.bytes,refs.get(b.sha256)!);}
+ const meta=await manifestBytes(input);assert(meta.length<=MAX_META,'manifest exceeds file limit');
+ // Exact STORE overhead: local 30 + central 46 + twice ASCII filename length, plus footer.
+ const overhead=22+76+2*'manifest.json'.length+input.blobs.length*(76+2*'pdf/'.length+2*64+2*'.pdf'.length);
+ assert(meta.length+size+overhead<=MAX_ARCHIVE,'workspace cannot fit portable file');
 }
 export async function encodeBundle(input:Bundle):Promise<Uint8Array>{
  await validateBundle(input);
- const metadata=enc.encode(JSON.stringify(input.workspace)),manifest={format:'resiflow',version:1,workspace:input.workspace,workspaceHash:await digest(metadata),blobs:input.blobs.map(b=>({hash:b.sha256,size:b.bytes.length})).sort((a,b)=>a.hash.localeCompare(b.hash))};
- return pack([{name:'manifest.json',bytes:enc.encode(JSON.stringify(manifest))},...input.blobs.slice().sort((a,b)=>a.sha256.localeCompare(b.sha256)).map(b=>({name:'pdf/'+b.sha256+'.pdf',bytes:b.bytes}))]);
+ const manifest=await manifestBytes(input);
+ return pack([{name:'manifest.json',bytes:manifest},...input.blobs.slice().sort((a,b)=>a.sha256.localeCompare(b.sha256)).map(b=>({name:'pdf/'+b.sha256+'.pdf',bytes:b.bytes}))]);
 }
 export async function decodeBundle(bytes:Uint8Array,pdfCheck?:(bytes:Uint8Array,pages:number)=>Promise<void>):Promise<Bundle>{
  const entries=unpack(bytes),raw=entries.get('manifest.json');assert(raw,'missing manifest');const serialized=dec.decode(raw),m:unknown=JSON.parse(serialized);assert(JSON.stringify(m)===serialized,'manifest is not canonical JSON');
