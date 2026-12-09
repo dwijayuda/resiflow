@@ -55,10 +55,20 @@ for(let type=0;type<6;type++)test('R3 synthetic '+labels[type]+' 10 documents (6
    if(type===1)await expect(page.locator('#r3-geometry')).toContainText(i%2===0?'Rotasi 90°':'Rotasi 270°');
    await expect(page.locator('#r3-count')).toContainText('0 komponen');
   }
+  // R6 protects unsaved grid edits. This corpus measures suggestions, not
+  // saved classifications: explicitly abandon each temporary two-region grid.
+  if(type===3){
+   await expect(page.locator('#r2-add-pdf')).toBeDisabled();
+   await expect(page.locator('#r6-draft-warning')).toBeVisible();
+   page.once('dialog',d=>d.accept());
+   await page.locator('#r3-discard').click();
+   await expect(page.locator('#r3-count')).toContainText('1 wilayah · 1 belum diselesaikan · 0 komponen');
+   await expect(page.locator('#r2-add-pdf')).toBeEnabled();
+  }
  }
  console.log('R3_SYNTHETIC '+JSON.stringify({class:labels[type],documents:10,development:6,holdout:4,expected,correctSuggestions:found,wrongSuggestions:wrong,automaticApprovals:0}));
  expect(wrong).toBe(0);if(type===0)expect(found).toBe(expected);
- const bundle=await download(page);expect(bundle.workspace.snapshot.batches[0].units).toHaveLength(0);expect(bundle.workspace.snapshot.batches[0].documents).toHaveLength(10);expect(external).toEqual([]);expect(errors).toEqual([]);
+ const bundle=await download(page);expect(bundle.workspace.snapshot.batches[0].units).toHaveLength(0);expect(bundle.workspace.snapshot.batches[0].documents).toHaveLength(10);if(type===3)expect(bundle.workspace.snapshot.batches[0].documents.every(d=>d.regions.length===1&&d.regions[0].kind==='unresolved')).toBe(true);expect(external).toEqual([]);expect(errors).toEqual([]);
 });
 test('R3 reasoned grouping and reclassification persist through actual local CAS and reload',async({page})=>{
  const {external,errors}=await boot(page);await add(page,await fixture(4,0),1);
