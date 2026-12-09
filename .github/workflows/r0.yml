@@ -18,9 +18,7 @@ jobs:
       - name: Assert exact candidate checkout
         run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
       - name: Core regression tests
-        run: |
-          node --test tests/core.test.mjs
-          node --experimental-strip-types --test tests/r1-domain.test.mjs
+        run: npm test
       - name: Install exact dependencies
         run: |
           git ls-files --error-unmatch package-lock.json
