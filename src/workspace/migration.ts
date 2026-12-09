@@ -5,8 +5,9 @@ export async function pageCount(bytes:Uint8Array){const p=await openPdf(bytes);t
 export async function checkPdf(bytes:Uint8Array,pages:number){assert(await pageCount(bytes)===pages,'PDF page count mismatch');}
 export async function appendPdf(bundle:Bundle,batchId:string,name:string,bytes:Uint8Array,expectedHash?:string,expectedPages?:number){
  assert(bytes.length>0&&bytes.length<=MAX_ENTRY,'PDF size');
- const hash=await digest(bytes),pages=await pageCount(bytes);
+ const hash=await digest(bytes);
  if(expectedHash!==undefined)assert(expectedHash===hash,'Legacy PDF checksum mismatch');
+ const pages=await pageCount(bytes);
  if(expectedPages!==undefined)assert(expectedPages===pages,'Legacy PDF page count mismatch');
  const batch=bundle.workspace.snapshot.batches.find(b=>b.id===batchId);assert(batch,'batch missing');
  const document:Document={hash,pageCount:pages,regions:Array.from({length:pages},(_,page)=>({id:'page-'+page,page,rect:[0,0,GRID,GRID],kind:'unresolved'}))};
@@ -49,6 +50,7 @@ export async function migrateJSON(raw:string):Promise<Bundle>{
 }
 // Read existing v2 data in one readonly transaction; never modify it.
 export async function migrateCurrentV2():Promise<Bundle>{
+ assert(typeof indexedDB.databases==='function','Browser tidak dapat memeriksa database lama; gunakan cadangan JSON.');
  const databases=await indexedDB.databases();assert(databases.some(d=>d.name==='resiflow-v2'),'Tidak ada database lama.');
  const db=await new Promise<IDBDatabase>((res,rej)=>{const q=indexedDB.open('resiflow-v2');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);q.onupgradeneeded=()=>q.transaction?.abort();});
  try{
