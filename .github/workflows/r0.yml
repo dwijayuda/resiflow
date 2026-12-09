@@ -93,3 +93,45 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: warn
+  r2-cross-browser:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: r0-static-dist
+      - name: Verify and extract exact built artifact
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test "$(cat candidate-sha.txt)" = "$(git rev-parse HEAD)"
+          sha256sum -c resiflow-r0-dist.sha256
+          test ! -e dist
+          mkdir dist
+          tar -xzf resiflow-r0-dist.tar.gz -C dist
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Portable file fallback and profile recovery
+        env:
+          R2_BROWSER_ENGINE: ${{ matrix.engine }}
+          R0_STATIC_HTTPS: '1'
+        run: npm run test:browser -- --grep 'R2 fallback'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-fallback-${{ matrix.engine }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
