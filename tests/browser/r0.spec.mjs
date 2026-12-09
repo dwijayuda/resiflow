@@ -1,10 +1,17 @@
 import {test, expect} from '@playwright/test';
 import {PDFDocument, StandardFonts, rgb} from 'pdf-lib';
-import {QRCodeWriter, BarcodeFormat} from '@zxing/library';
+import {QRCodeWriter, BarcodeFormat, QRCodeReader, BinaryBitmap, HybridBinarizer, RGBLuminanceSource} from '@zxing/library';
+import {deflateSync} from 'node:zlib';
 import {readFile} from 'node:fs/promises';
 const W=100/25.4*72,H=150/25.4*72;
 const code=i=>'SPXID'+String(8000000000+i);
-async function fixture(n){const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);for(let i=0;i<n;i++){const p=doc.addPage([W,H]);p.drawText('No Resi: '+code(i),{x:12,y:H-30,size:10,font});const q=new QRCodeWriter().encode(code(i),BarcodeFormat.QR_CODE,1,1,new Map());for(let y=0;y<q.getHeight();y++)for(let x=0;x<q.getWidth();x++)if(q.get(x,y))p.drawRectangle({x:75+x*4,y:190+(q.getHeight()-1-y)*4,width:4,height:4,color:rgb(0,0,0)});}return Buffer.from(await doc.save());}
+// Lossless grayscale PNG, generated locally from a real ZXing matrix.
+function chunk(type,data){const name=Buffer.from(type),body=Buffer.concat([name,data]);let crc=0xffffffff;for(const b of body){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}const len=Buffer.alloc(4),sum=Buffer.alloc(4);len.writeUInt32BE(data.length);sum.writeUInt32BE((crc^0xffffffff)>>>0);return Buffer.concat([len,body,sum]);}
+function qrPng(value){const matrix=new QRCodeWriter().encode(value,BarcodeFormat.QR_CODE,1,1,new Map()),scale=6,w=matrix.getWidth()*scale,h=matrix.getHeight()*scale,gray=new Uint8ClampedArray(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)gray[y*w+x]=matrix.get(Math.floor(x/scale),Math.floor(y/scale))?0:255;
+ // Confirm fixture integrity before embedding; does not replace browser decoding.
+ expect(new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(gray,w,h))),new Map()).getText()).toBe(value);
+ const raw=Buffer.alloc((w+1)*h);for(let y=0;y<h;y++)raw.set(gray.subarray(y*w,(y+1)*w),y*(w+1)+1);const header=Buffer.alloc(13);header.writeUInt32BE(w,0);header.writeUInt32BE(h,4);header[8]=8;header[9]=0;return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);}
+async function fixture(n){const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);for(let i=0;i<n;i++){const p=doc.addPage([W,H]);p.drawText('No Resi: '+code(i),{x:12,y:H-30,size:10,font});const q=await doc.embedPng(qrPng(code(i)));p.drawImage(q,{x:75,y:190,width:116,height:116});}return Buffer.from(await doc.save());}
 async function boot(page){const errors=[],external=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('request',q=>{if(/^https?:/.test(q.url())&&!q.url().startsWith('http://127.0.0.1:4173/'))external.push(q.url());});await page.route('**/*',route=>{const u=route.request().url();return /^https?:/.test(u)&&!u.startsWith('http://127.0.0.1:4173/')?route.abort():route.continue();});await page.addInitScript(()=>Object.defineProperty(window,'BarcodeDetector',{value:undefined,configurable:true}));await page.goto('/');await expect(page.locator('#import')).toBeEnabled();return {errors,external};}
 async function upload(page,bytes,name='synthetic.pdf'){await page.locator('#file').setInputFiles({name,mimeType:'application/pdf',buffer:bytes});await page.locator('#import').click();await expect(page.locator('#message')).toContainText('1 PDF diimpor',{timeout:120000});await expect(page.locator('#import')).toBeEnabled();}
 async function showBackup(page){await page.locator('summary').filter({hasText:'Penyimpanan & cadangan'}).click();}
