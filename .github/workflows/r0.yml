@@ -44,7 +44,16 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Browser integration (real dependencies)
+        env:
+          R2_EXPORT_FIXTURE: '1'
         run: npm run test:browser
+      - name: Independent standard ZIP reader and source hash check
+        run: python3 scripts/check-workspace-interop.py r2-portability.resiflow
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r2-portable-fixture
+          path: r2-portability.resiflow
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -122,8 +131,12 @@ jobs:
           tar -xzf resiflow-r0-dist.tar.gz -C dist
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: r2-portable-fixture
       - name: Portable file fallback and profile recovery
         env:
+          R2_IMPORT_FIXTURE: '1'
           R2_BROWSER_ENGINE: ${{ matrix.engine }}
           R0_STATIC_HTTPS: '1'
         run: npm run test:browser -- --grep 'R2 fallback'
