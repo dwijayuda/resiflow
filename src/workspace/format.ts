@@ -37,7 +37,7 @@ function output(x:unknown){shape(x,['region','identity','page','contentPreserved
 function list(x:unknown,n=32000){assert(arr(x,n)&&x.every(v=>nonempty(v,700)),'string list');}
 function command(x:unknown){
  assert(obj(x)&&typeof x.kind==='string','command');
- const keys:Record<string,string[]>={import:['document'],classify:['hash','regions','units'],observe:['unit','identity'],attest:['unit','regions','reason'],recheck:['unit','regions','result','reason'],close:[],reopen:['reason'],plan:['id','units'],generate:['id','hash','outputs'],confirm:['id','units','reason'],interrupt:['id','reason'],cancel:['id','reason']};
+ const keys:Record<string,string[]>={import:['document'],classify:['hash','regions','units'],observe:['unit','identity'],attest:['unit','regions','reason'],recheck:['unit','regions','result','reason'],close:[],reopen:['reason'],plan:['id','units'],generate:['id','hash','outputs'],confirm:['id','units','reason'],interrupt:['id','reason'],cancel:['id','reason'],offer:['id'],'undo-confirm':['id','unit','reason']};
  assert(Object.hasOwn(keys,x.kind),'command kind');shape(x,['kind',...keys[x.kind]]);
  if('document'in x)doc(x.document);if('identity'in x)identity(x.identity);
  if(x.kind==='classify'){assert(arr(x.regions,96000)&&arr(x.units,96000),'classification bound');x.regions.forEach(region);x.units.forEach(unit);}

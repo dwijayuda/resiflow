@@ -44,12 +44,11 @@ export async function prepareThermalDraft(bundle:Bundle,batch:Batch,jobId:string
  }
  for(const entry of plan){
   const src=sourceDocs.get(entry.hash)!.getPage(entry.sourcePage),r=entry.rect;
-  const pos=placement(src.getCropBox(),src.getRotation().angle,[r[0]/GRID,r[1]/GRID,1-r[2]/GRID,1-r[3]/GRID]);
   const page=output.addPage([W,H]),png=raster.get(entry.region);
   // Region crops must not carry clipped-away neighboring labels in a hidden XObject.
   // Preserve vectors for full visible MediaBox pages; use isolated 300-DPI raster for subregions/cropped media.
   if(png){const image=await output.embedPng(png);page.drawImage(image,{x:0,y:0,width:W,height:H});raster.delete(entry.region);}
-  else{const embed=await output.embedPage(src,pos.box,[1,0,0,1,-pos.box.left,-pos.box.bottom]);page.drawPage(embed,{x:pos.x,y:pos.y,width:pos.width,height:pos.height,rotate:degrees(pos.angle)});}
+  else{const pos=placement(src.getCropBox(),src.getRotation().angle,[r[0]/GRID,r[1]/GRID,1-r[2]/GRID,1-r[3]/GRID]);const displayedHeight=pos.angle%180===0?pos.height:pos.width;const embed=await output.embedPage(src,pos.box,[1,0,0,1,-pos.box.left,-pos.box.bottom]);page.drawPage(embed,{x:pos.x,y:pos.y-(H-displayedHeight)/2,width:pos.width,height:pos.height,rotate:degrees(pos.angle)});}
  }
  const bytes=await output.save();assert(bytes.length>0&&bytes.length<=MAX_ENTRY,'PDF keluaran di luar batas');
  const reopened=await PDFDocument.load(bytes);assert(reopened.getPageCount()===plan.length&&reopened.getPages().every(p=>Math.abs(p.getWidth()-W)<0.01&&Math.abs(p.getHeight()-H)<0.01),'Ukuran/jumlah keluaran tidak cocok');

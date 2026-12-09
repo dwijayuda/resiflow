@@ -29,3 +29,6 @@ Run npm ci, npm test, npm run build and browser tests per R0 runbook. CI runs Ch
 
 ## Forward version policy (owner decision during R3)
 Version 1 is the approved R2/R3 working contract, not a promise of indefinite old-version support. Future authorized versions may replace the schema and retire legacy adapters without backward compatibility. Explicitly reject unsupported versions; leave old archives and databases untouched; document breaking changes and preserve/export existing data before any destructive update. Existing R2 evidence and native-picker R8 deferral remain intact. RF-I01–RF-I12 and customer-owned read/export protections still apply.
+
+### R5 journal extension
+Current R5 workspace validator recognizes `offer` (job id) and `undo-confirm` (job id, unit, reason). No blob or ZIP layout changes; previous journal entries retain their semantics, and original confirmation records and artifact hashes are retained. Old readers that do not recognize these event kinds must reject the archive rather than silently discard history; retain original files and export a current-format copy. Import quarantine and deterministic history replay remain in force.
