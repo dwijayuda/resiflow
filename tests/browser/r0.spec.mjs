@@ -41,3 +41,14 @@ test('recover actual v1 IndexedDB documents without changing the old database',a
  await showBackup(page);page.once('dialog',d=>d.accept());await page.locator('#legacy').click();await expect(page.locator('#message')).toContainText('PDF lama dipulihkan',{timeout:60000});await expect(page.locator('#total')).toHaveText('1');await expect(page.locator('#printed')).toHaveText('0');
  const old=await page.evaluate(async()=>{const db=await new Promise((res,rej)=>{const q=indexedDB.open('resi-app',1);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});return await new Promise((res,rej)=>{const t=db.transaction('resi','readonly'),q=t.objectStore('resi').get('SPXID8000000000');t.oncomplete=()=>{db.close();res(q.result.status);};t.onabort=()=>rej(t.error);});});expect(old).toBe(1);expect(errors).toEqual([]);expect(external).toEqual([]);
 });
+
+test('missing source aborts print and leaves confirmation impossible',async({page})=>{
+ const {external}=await boot(page);await upload(page,await fixture(1));await expect(page.locator('#review')).toHaveText('0');
+ await page.locator('[data-tab=scan]').click();page.once('dialog',d=>d.accept());await page.locator('#finish').click();await expect(page.locator('#prepare')).toBeEnabled();
+ await page.evaluate(async()=>{const db=await new Promise((res,rej)=>{const q=indexedDB.open('resiflow-v2',1);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});const t=db.transaction('binary','readwrite');t.objectStore('binary').clear();await new Promise((res,rej)=>{t.oncomplete=res;t.onabort=()=>rej(t.error);});db.close();});
+ await page.locator('#prepare').click();await expect(page.locator('#message')).toContainText('PDF sumber hilang atau rusak');await expect(page.locator('#job')).toBeHidden();await expect(page.locator('#printed')).toHaveText('0');expect(external).toEqual([]);
+});
+test('corrupted v2 backup restore leaves original batch untouched',async({page})=>{
+ const {external}=await boot(page);await upload(page,await fixture(1));await showBackup(page);const dl=page.waitForEvent('download');await page.locator('#export').click();const data=JSON.parse(await readFile(await (await dl).path(),'utf8'));data.documents[0].b64=Buffer.from('damaged').toString('base64');
+ page.once('dialog',d=>d.accept());await page.locator('#restore').setInputFiles({name:'bad-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await expect(page.locator('#message')).toContainText('Checksum PDF tidak cocok');await expect(page.locator('#batch option')).toHaveCount(1);await expect(page.locator('#total')).toHaveText('1');await page.reload();await expect(page.locator('#batch option')).toHaveCount(1);await expect(page.locator('#total')).toHaveText('1');expect(external).toEqual([]);
+});
