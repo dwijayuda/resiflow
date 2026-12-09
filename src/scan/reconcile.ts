@@ -32,3 +32,14 @@ export function parsePending(raw:string|null):string[]{
  if(raw===null)return [];if(raw.length>40000)throw Error('Jurnal antrean terlalu besar');
  const a:unknown=JSON.parse(raw);if(!Array.isArray(a)||a.length>QUEUE_LIMIT||!a.every(x=>typeof x==='string'&&normalizeScan(x)===x))throw Error('Jurnal antrean rusak');return a;
 }
+
+export type PendingJournal={version:1;revision:number;codes:string[]};
+export function parseJournal(raw:string|null):PendingJournal|null{
+ if(raw===null)return null;
+ if(raw.length>41000)throw Error('Jurnal antrean terlalu besar');
+ const x:unknown=JSON.parse(raw);
+ if(!x||typeof x!=='object'||Array.isArray(x))throw Error('Jurnal antrean tidak didukung');
+ const o=x as Record<string,unknown>;
+ if(Object.keys(o).sort().join(',')!=='codes,revision,version'||o.version!==1||typeof o.revision!=='number'||!Number.isSafeInteger(o.revision)||o.revision<0||!Array.isArray(o.codes)||!o.codes.length)throw Error('Jurnal antrean rusak');
+ return {version:1,revision:o.revision,codes:parsePending(JSON.stringify(o.codes))};
+}
