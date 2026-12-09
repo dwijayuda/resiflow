@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {PDFDocument} from 'pdf-lib';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {freshWorkspace,digest,encodeBundle,decodeBundle} from '../../src/workspace/format.ts';
 import {newBatch,transition,regionRef,GRID} from '../../src/domain/reference.ts';
 async function fixture(n=2){const d=await PDFDocument.create();for(let i=0;i<n;i++)d.addPage([283.46,425.2]);return Buffer.from(await d.save());}
@@ -12,11 +12,11 @@ async function download(page){const d=page.waitForEvent('download');await page.l
 test('R2 fallback portable binary PDF, copy restore, reload and profile separation',async({page,context})=>{
  const requests=await boot(page);const pdf=await fixture();await create(page);await add(page,pdf);
  await page.locator('#r2-pdf-input').setInputFiles(payload(pdf));await expect(page.locator('#r2-message')).toContainText('duplikat');await expect(page.locator('#r2-status')).toContainText('Revisi 2');
- const archive=await download(page);expect(archive.subarray(0,4)).toEqual(Buffer.from([80,75,3,4]));expect(archive.includes(pdf)).toBe(true);await expect(page.locator('#r2-status')).toContainText('Belum ada checkpoint');
+ const archive=await download(page);if(process.env.R2_EXPORT_FIXTURE==='1')await writeFile('r2-portability.resiflow',archive);expect(archive.subarray(0,4)).toEqual(Buffer.from([80,75,3,4]));expect(archive.includes(pdf)).toBe(true);await expect(page.locator('#r2-status')).toContainText('Belum ada checkpoint');
  const oldId=await page.locator('#r2-select').inputValue();await page.locator('#r2-open-input').setInputFiles(payload(archive,'test.resiflow'));await expect(page.locator('#r2-message')).toContainText('Salinan dipulihkan');const copy=await page.locator('#r2-select').inputValue();expect(copy).not.toBe(oldId);await expect(page.locator('#r2-count')).toContainText('2 halaman');
  await page.reload();await page.locator('.r2-workspace summary').first().click();await expect(page.locator('#r2-select option')).toHaveCount(3);await page.locator('#r2-select').selectOption(copy);await expect(page.locator('#r2-count')).toContainText('1 PDF sumber');
- await context.setOffline(true);try{const restored=await download(page);expect(restored.includes(pdf)).toBe(true);}finally{await context.setOffline(false);}
- await page.locator('#r2-profile').fill('other');await page.locator('#r2-switch').click();await expect(page.locator('#r2-current-profile')).toHaveText('other');await expect(page.locator('#r2-select option')).toHaveCount(1);await page.locator('#r2-profile').fill('local');await page.locator('#r2-switch').click();await expect(page.locator('#r2-select option')).toHaveCount(3);expect(requests).toEqual([]);
+ await context.setOffline(true);try{const restored=await download(page);expect(restored.includes(pdf)).toBe(true);await page.locator('#r2-open-input').setInputFiles(payload(restored,'offline.resiflow'));await expect(page.locator('#r2-message')).toContainText('Salinan dipulihkan');await expect(page.locator('#r2-count')).toContainText('2 halaman');}finally{await context.setOffline(false);}
+ await page.locator('#r2-profile').fill('other');await page.locator('#r2-switch').click();await expect(page.locator('#r2-current-profile')).toHaveText('other');await expect(page.locator('#r2-select option')).toHaveCount(1);await page.locator('#r2-profile').fill('local');await page.locator('#r2-switch').click();await expect(page.locator('#r2-select option')).toHaveCount(4);expect(requests).toEqual([]);
 });
 test('R2 malformed archive and legacy claims do not overwrite working state',async({page})=>{
  const requests=await boot(page);await create(page);const bytes=await fixture();await add(page,bytes);const archive=await download(page),bad=Buffer.from(archive);bad[50]^=1;
@@ -71,4 +71,11 @@ test('R2 imported operational history is quarantined and exportable, wrong PDF p
  let wrong=newBatch('wrong');const wrongDoc={...d,pageCount:2,regions:[d.regions[0],{...d.regions[0],id:'r2',page:1}]};wrong=transition(wrong,{batch:wrong.id,expectedRev:0,command:{kind:'import',document:wrongDoc}}).next;
  w.snapshot.batches=[wrong];const bad=await encodeBundle({workspace:w,blobs:[{sha256:hash,bytes}]});
  await page.locator('#r2-open-input').setInputFiles(payload(Buffer.from(bad),'wrong.resiflow'));await expect(page.locator('#r2-message')).toContainText('PDF page count mismatch');await expect(page.locator('#r2-select option')).toHaveCount(2);expect(requests).toEqual([]);
+});
+
+test('R2 fallback cross-engine transfer of actual Chromium export',async({page})=>{
+ test.skip(process.env.R2_IMPORT_FIXTURE!=='1','requires CI Chromium export artifact');
+ const requests=await boot(page),archive=await readFile('r2-portability.resiflow'),original=await decodeBundle(new Uint8Array(archive));
+ await page.locator('#r2-open-input').setInputFiles(payload(archive,'chromium.resiflow'));await expect(page.locator('#r2-message')).toContainText('Salinan dipulihkan');await expect(page.locator('#r2-count')).toContainText('2 halaman');
+ const exported=await decodeBundle(new Uint8Array(await download(page)));expect(exported.workspace.snapshot.batches).toEqual(original.workspace.snapshot.batches);expect(exported.blobs).toEqual(original.blobs);expect(requests).toEqual([]);
 });
