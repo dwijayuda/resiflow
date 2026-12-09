@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {PDFDocument,StandardFonts,degrees} from 'pdf-lib';
+import {PDFDocument,StandardFonts,degrees,rgb} from 'pdf-lib';
 import {QRCodeWriter,BarcodeFormat,QRCodeReader,BinaryBitmap,HybridBinarizer,RGBLuminanceSource} from '@zxing/library';
 import {deflateSync} from 'node:zlib';
 import {readFile} from 'node:fs/promises';
@@ -68,4 +68,41 @@ test('R3 reasoned grouping and reclassification persist through actual local CAS
  await page.locator('#r3-save').click();await expect(page.locator('#r2-status')).toContainText('Revisi 3');let data=await download(page);expect(data.workspace.snapshot.batches[0].units).toHaveLength(1);expect(data.workspace.snapshot.batches[0].units[0].regions).toHaveLength(2);expect(data.workspace.snapshot.batches[0].units[0].evidence.kind).toBe('manual');
  const id=await page.locator('#r2-select').inputValue();await page.reload();await page.locator('.r2-workspace summary').first().click();await page.locator('#r2-select').selectOption(id);await page.locator('.r3-review summary').click();await expect(page.locator('#r3-count')).toContainText('2 komponen');
  await page.locator('#r3-rows').fill('2');await page.locator('#r3-grid').click();await expect(page.locator('#r3-count')).toContainText('0 komponen');await page.locator('#r3-save').click();await expect(page.locator('#r2-status')).toContainText('Revisi 4');data=await download(page);expect(data.workspace.snapshot.batches[0].units).toHaveLength(0);expect(data.workspace.snapshot.batches[0].documents[0].regions).toHaveLength(3);expect(external).toEqual([]);expect(errors).toEqual([]);
+});
+
+// Independently generated synthetic Code128 run widths using ReportLab Code128 encoder.
+// Fixed known answers, no decoder-derived patterns or real tracking values.
+const linearPatterns=[
+'2112142131133131213311212313111123131131411211422141212122222122222122221122142331112',
+'2112142131133131213311212313111123131131411211422141212122222122222221221112422331112',
+'2112142131133131213311212313111123131131411211422141212122222122222222214121212331112',
+'2112142131133131213311212313111123131131411211422141212122222122221212234111312331112',
+'2112142131133131213311212313111123131131411211422141212122222122221213222213122331112',
+'2112142131133131213311212313111123131131411211422141212122222122221312222132122331112',
+'2112142131133131213311212313111123131131411211422141212122222122221222132321212331112',
+'2112142131133131213311212313111123131131411211422141212122222122221223121123312331112',
+'2112142131133131213311212313111123131131411211422141212122222122221322123111232331112',
+'2112142131133131213311212313111123131131411211422141212122222122222212131211242331112'];
+async function linearFixture(i){
+ const d=await PDFDocument.create(),font=await d.embedFont(StandardFonts.Helvetica),p=d.addPage([W,H]),id='SPXID'+String(8190000000+i);
+ p.drawText('No Resi: '+id,{x:12,y:H-30,size:10,font});
+ const widths=[...linearPatterns[i]].map(Number),scale=230/(widths.reduce((a,b)=>a+b,0)+20);let x=26+10*scale;
+ for(const [j,w] of widths.entries()){if(j%2===0)p.drawRectangle({x,y:190,width:w*scale,height:60,color:rgb(0,0,0)});x+=w*scale;}
+ return Buffer.from(await d.save());
+}
+test('R3 independently encoded Code128 synthetic corpus, 10 documents',async({page})=>{
+ test.setTimeout(240000);const {external,errors}=await boot(page);let correct=0;
+ for(let i=0;i<10;i++){
+  await add(page,await linearFixture(i),i+1);
+  const proposal=await inspect(page),id='SPXID'+String(8190000000+i);
+  await expect(page.locator('#r3-decoded')).toContainText(id);
+  expect(proposal).toBe('Kandidat cocok: '+id);correct++;
+ }
+ console.log('R3_SYNTHETIC '+JSON.stringify({class:'code128',documents:10,correctSuggestions:correct,wrongSuggestions:0,automaticApprovals:0}));
+ const data=await download(page);expect(data.workspace.snapshot.batches[0].units).toHaveLength(0);expect(external).toEqual([]);expect(errors).toEqual([]);
+});
+test('R3 multiple symbols in one unsplit region do not yield single candidate',async({page})=>{
+ const {external,errors}=await boot(page);await add(page,await fixture(3,0),1);
+ const p=await inspect(page);await expect(page.locator('#r3-decoded')).toContainText(code(3,0,0));await expect(page.locator('#r3-decoded')).toContainText(code(3,0,1));
+ expect(p).toBe('Tidak ada kandidat tunggal yang cocok');await expect(page.locator('#r3-count')).toContainText('0 komponen');expect(external).toEqual([]);expect(errors).toEqual([]);
 });
