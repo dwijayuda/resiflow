@@ -91,7 +91,7 @@ function Editor({batch,doc,disabled,load,commit,onDirty}:Props&{doc:Document;onD
  {selected.region.kind!=='unresolved'&&<label>Alasan pemeriksaan / pengecualian <input id="r3-reason" value={selected.reason} disabled={blocked} maxLength={500} onChange={e=>patch({reason:e.target.value})}/></label>}
  </div>}
  <p>Gunakan ID kelompok, kurir, nomor resi dan alasan yang sama hanya jika semua wilayah benar-benar merupakan komponen resi yang sama. Tidak ada pengelompokan otomatis.</p>
- <button id="r3-save" disabled={blocked} onClick={()=>void save()}>Simpan klasifikasi manual</button>
+ <button id="r3-save" disabled={blocked} onClick={()=>void save()}>Simpan klasifikasi manual</button><button id="r3-discard" disabled={blocked||!dirty} onClick={()=>{if(confirm("Buang draf klasifikasi yang belum disimpan?")){setDraft(draftOf(doc,batch.units));setCached(new Map());setEvidence(null);setRegionId("");setDirty(false);setMessage("Draf dibuang; klasifikasi tersimpan tidak berubah.");}}}>Buang draf</button>
  <p id="r3-message" role="status">{message}</p>
  </>;
 }
