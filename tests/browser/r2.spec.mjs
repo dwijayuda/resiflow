@@ -1,6 +1,8 @@
 import {test,expect} from '@playwright/test';
 import {PDFDocument} from 'pdf-lib';
 import {readFile} from 'node:fs/promises';
+import {freshWorkspace,digest,encodeBundle,decodeBundle} from '../../src/workspace/format.ts';
+import {newBatch,transition,regionRef,GRID} from '../../src/domain/reference.ts';
 async function fixture(n=2){const d=await PDFDocument.create();for(let i=0;i<n;i++)d.addPage([283.46,425.2]);return Buffer.from(await d.save());}
 const payload=(buffer,name='synthetic.pdf')=>({name,mimeType:name.endsWith('.json')?'application/json':name.endsWith('.resiflow')?'application/zip':'application/pdf',buffer});
 async function boot(page){const requests=[];const origin=new URL(process.env.R0_STATIC_HTTPS==='1'?'https://127.0.0.1:4174':'http://127.0.0.1:4173').origin;page.on('request',r=>{if(/^https?:/.test(r.url())&&(new URL(r.url()).origin!==origin||!['GET','HEAD'].includes(r.method())||r.postData()||/R2_PRIVATE_CANARY/i.test(r.url())))requests.push(r.url());});await page.goto('/');await page.locator('.r2-workspace summary').first().click();await expect(page.locator('#r2-create')).toBeEnabled();return requests;}
@@ -54,4 +56,19 @@ test('R2 migrates real v2 browser database without trusting or modifying legacy 
  const d=before.batches[0].documents[0],json={app:'resiflow',v:2,batches:before.batches,documents:[{batch:before.batches[0].id,id:d.id,b64:bytes.toString('base64')}]};
  await page.locator('#r2-legacy-input').setInputFiles(payload(Buffer.from(JSON.stringify(json)),'v2.json'));await expect(page.locator('#r2-message')).toContainText('Salinan dipulihkan');await expect(page.locator('#r2-count')).toContainText('2 halaman');await expect(page.locator('#r2-select option')).toHaveCount(3);
  json.documents[0].b64=Buffer.from('damaged').toString('base64');await page.locator('#r2-legacy-input').setInputFiles(payload(Buffer.from(JSON.stringify(json)),'v2-bad.json'));await expect(page.locator('#r2-message')).toContainText('checksum');await expect(page.locator('#r2-select option')).toHaveCount(3);
+});
+
+test('R2 imported operational history is quarantined and exportable, wrong PDF page count is atomic rejection',async({page})=>{
+ const requests=await boot(page),bytes=new Uint8Array(await fixture(1)),hash=await digest(bytes),w=freshWorkspace('Imported history');
+ let b=newBatch('history');const d={hash,pageCount:1,regions:[{id:'r',page:0,rect:[0,0,GRID,GRID],kind:'unresolved'}]};
+ b=transition(b,{batch:b.id,expectedRev:b.rev,command:{kind:'import',document:d}}).next;
+ const r={...d.regions[0],kind:'component'},identity={carrier:'spx',code:'SPXID1234567890'};
+ b=transition(b,{batch:b.id,expectedRev:b.rev,command:{kind:'classify',hash,regions:[r],units:[{id:'u',identity,regions:[regionRef(d,r)],evidence:{kind:'manual',reason:'Synthetic claimed inspection'}}]}}).next;
+ w.snapshot.batches=[b];w.sources=[{hash,name:'source.pdf'}];
+ const archive=await encodeBundle({workspace:w,blobs:[{sha256:hash,bytes}]});
+ await page.locator('#r2-open-input').setInputFiles(payload(Buffer.from(archive),'history.resiflow'));await expect(page.locator('#r2-message')).toContainText('hanya untuk pemeriksaan');await expect(page.locator('#r2-add-batch')).toBeDisabled();await expect(page.locator('#r2-add-pdf')).toBeDisabled();await expect(page.locator('#r2-download')).toBeEnabled();
+ const exported=await decodeBundle(new Uint8Array(await download(page)));expect(exported.workspace.snapshot.batches).toEqual(w.snapshot.batches);expect(exported.blobs[0].bytes).toEqual(bytes);
+ let wrong=newBatch('wrong');const wrongDoc={...d,pageCount:2,regions:[d.regions[0],{...d.regions[0],id:'r2',page:1}]};wrong=transition(wrong,{batch:wrong.id,expectedRev:0,command:{kind:'import',document:wrongDoc}}).next;
+ w.snapshot.batches=[wrong];const bad=await encodeBundle({workspace:w,blobs:[{sha256:hash,bytes}]});
+ await page.locator('#r2-open-input').setInputFiles(payload(Buffer.from(bad),'wrong.resiflow'));await expect(page.locator('#r2-message')).toContainText('PDF page count mismatch');await expect(page.locator('#r2-select option')).toHaveCount(2);expect(requests).toEqual([]);
 });
