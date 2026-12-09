@@ -25,8 +25,9 @@ export function validateTargets(targets:ReviewTarget[]){
   const r=t.rect;check(r.length===4&&r.every(n=>Number.isInteger(n)&&n>=0&&n<=GRID)&&r[0]<r[2]&&r[1]<r[3],'Koordinat wilayah tidak valid');
  }
 }
+let activeInspection=false;
 export async function inspectRegions(bytes:Uint8Array,targets:ReviewTarget[],options:{preview?:boolean;signal?:AbortSignal;onProgress?:(done:number,total:number)=>void}={}):Promise<Map<string,Inspection>>{
- validateTargets(targets);check(bytes.length>0&&bytes.length<=REVIEW_LIMITS.sourceBytes,'Ukuran PDF di luar batas');
+ validateTargets(targets);check(bytes.length>0&&bytes.length<=REVIEW_LIMITS.sourceBytes,'Ukuran PDF di luar batas');check(!activeInspection,'Pemeriksaan lain sedang berjalan');activeInspection=true;
  const signal=options.signal,controller=new AbortController(),deadline=performance.now()+REVIEW_LIMITS.timeoutMs;
  const relay=()=>controller.abort(signal?.reason??Error('Pemeriksaan dibatalkan'));
  signal?.addEventListener('abort',relay,{once:true});if(signal?.aborted)relay();
@@ -83,7 +84,7 @@ export async function inspectRegions(bytes:Uint8Array,targets:ReviewTarget[],opt
   }
   guard();return results;
  }finally{
-  clearTimeout(timer);signal?.removeEventListener('abort',relay);controller.signal.removeEventListener('abort',stop);stop();await stopTask;
+  clearTimeout(timer);signal?.removeEventListener('abort',relay);controller.signal.removeEventListener('abort',stop);stop();try{await stopTask;}finally{activeInspection=false;}
  }
 }
 export async function inspectRegion(bytes:Uint8Array,page:number,rect:Rect,signal?:AbortSignal):Promise<Inspection>{
