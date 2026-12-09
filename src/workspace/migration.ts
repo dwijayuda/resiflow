@@ -1,7 +1,23 @@
 import {assert,digest,freshWorkspace,MAX_ARCHIVE,MAX_ENTRY,validateBundle,isHash,type Bundle} from './format';
 import {newBatch,transition,GRID,type Batch,type Document} from '../domain/reference';
-import {openPdf,closePdf} from '../pdf.mjs';
-export async function pageCount(bytes:Uint8Array){const p=await openPdf(bytes);try{return p.numPages;}finally{await closePdf(p);}}
+import {pdfjs} from '../pdf.mjs';
+import workerAsset from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url';
+// Warm processing assets in memory for this open page. No persistent app cache or service worker in R2.
+let warm:Promise<{api:Awaited<ReturnType<typeof pdfjs>>;script:Blob}>|undefined;
+export function prepareWorkspaceParser(){
+ return warm??=Promise.all([pdfjs(),fetch(workerAsset).then(async response=>{assert(response.ok,'PDF worker unavailable');return new Blob([await response.arrayBuffer()],{type:'text/javascript'});})]).then(([api,script])=>({api,script})).catch(e=>{warm=undefined;throw e;});
+}
+export async function pageCount(bytes:Uint8Array){
+ const {api,script}=await prepareWorkspaceParser(),url=URL.createObjectURL(script);
+ let port:Worker|undefined,worker:InstanceType<typeof api.PDFWorker>|undefined,task:ReturnType<typeof api.getDocument>|undefined;
+ try{
+  port=new Worker(url,{type:'module'});worker=new api.PDFWorker({port});
+  task=api.getDocument({data:new Uint8Array(bytes),worker,isEvalSupported:false,enableScripting:false,enableXfa:false,useWasm:false,disableFontFace:true,useSystemFonts:true,maxImageSize:16000000,stopAtErrors:true});
+  const doc=await task.promise;assert(doc.numPages>=1&&doc.numPages<=500,'PDF page limit');return doc.numPages;
+ }finally{
+  try{if(task)await task.destroy();}finally{worker?.destroy();port?.terminate();URL.revokeObjectURL(url);}
+ }
+}
 export async function checkPdf(bytes:Uint8Array,pages:number){assert(await pageCount(bytes)===pages,'PDF page count mismatch');}
 export async function appendPdf(bundle:Bundle,batchId:string,name:string,bytes:Uint8Array,expectedHash?:string,expectedPages?:number){
  assert(bytes.length>0&&bytes.length<=MAX_ENTRY,'PDF size');
