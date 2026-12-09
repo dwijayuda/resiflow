@@ -1,0 +1,9 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {pack,unpack,crc32,MAX_ENTRY} from '../src/workspace/zip.ts';
+const enc=new TextEncoder(),m=enc.encode('{"version":1}'),pdf=enc.encode('%PDF-1.7 synthetic bytes'),name='pdf/'+'a'.repeat(64)+'.pdf';
+const fixture=()=>pack([{name:'manifest.json',bytes:m},{name,bytes:pdf}]);
+const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+test('ZIP STORE roundtrip preserves binary and metadata and CRC32 standard vector',()=>{const b=fixture(),r=unpack(b);assert.deepEqual(r.get('manifest.json'),m);assert.deepEqual(r.get(name),pdf);assert.equal(crc32(enc.encode('123456789')),0xcbf43926);});
+test('ZIP rejects truncation, trailing bytes and CRC corruption',()=>{const b=fixture();for(const n of [0,1,21,22,40,b.length-1])assert.throws(()=>unpack(b.subarray(0,n)));assert.throws(()=>unpack(new Uint8Array([...b,0])));const t=b.slice();t[43]^=1;assert.throws(()=>unpack(t));});
+test('ZIP rejects compression, bomb claims, encryption, inconsistent offsets and symlink attributes',()=>{const b=fixture(),cd=view(b).getUint32(b.length-6,true);for(const patch of [v=>v.setUint16(cd+10,8,true),v=>v.setUint32(cd+20,0xffffffff,true),v=>v.setUint32(cd+24,MAX_ENTRY+1,true),v=>v.setUint16(cd+8,1,true),v=>v.setUint32(cd+42,1,true),v=>v.setUint32(cd+38,0xa1ff0000,true),v=>v.setUint16(cd+30,1,true)]){const t=b.slice();patch(view(t));assert.throws(()=>unpack(t));}});
+test('ZIP refuses duplicate and dangerous paths; no extraction outside allowlist',()=>{for(const path of ['../manifest.json','/manifest.json','pdf/../../secret.pdf','pdf\\evil.pdf','manifest.json/','foo.txt'])assert.throws(()=>pack([{name:path,bytes:m}]));assert.throws(()=>pack([{name:'manifest.json',bytes:m},{name:'manifest.json',bytes:m}]));const b=fixture(),cd=view(b).getUint32(b.length-6,true);const t=b.slice();t.set(enc.encode('../manifest.x'),cd+46);assert.throws(()=>unpack(t));});
