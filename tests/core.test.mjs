@@ -17,3 +17,9 @@ test('thermal geometry all rotations stays inside target',()=>{for(const r of [0
 test('crop rejects invalid and overcropping',()=>{assert.throws(()=>C.placement({x:0,y:0,width:100,height:150},0,[.5,0,.5,0]));assert.throws(()=>C.validateCrop([-1,0,0,0]));});
 test('non-thermal layout never auto-approved',()=>{const d={id:'doc'};const [l]=C.makeLabels(d,[{code:A,verified:true,layoutOK:false}]);assert.equal(l.verified,false);});
 test('multipage barcode alone is insufficient physical evidence',()=>{const b=batch([A,null]);C.merge(b,b.labels[0].id,[b.labels[1].id]);b.labels[0].verified=true;b.labels[0].layoutApproved=true;assert.equal(C.scan(b,A).kind,'incomplete');assert.equal(b.labels[0].found,false);assert.equal(C.scan(b,A,{allPagesConfirmed:true}).kind,'found');assert.equal(b.labels[0].found,true);});
+
+test('distinct decoded candidate identities cannot auto-verify a label',()=>{
+ const e=C.evidence(['No Resi: '+A],[A,B]);assert.equal(e.verified,false);
+ assert.equal(C.evidence(['No Resi: '+A],[A,A]).verified,true);
+ const d={id:'doc'};assert.equal(C.makeLabels(d,[{...e,layoutOK:true}])[0].verified,false);
+});
