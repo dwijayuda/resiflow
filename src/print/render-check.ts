@@ -26,8 +26,12 @@ export async function renderSheet(pg:Page,rect:Rect,dpi:number){
  }catch(e){releaseCanvas(c);throw e;}finally{releaseCanvas(full);}
 }
 export async function requireBarcode(c:HTMLCanvasElement,code:string){
- const decoded=[...new Set<string>((await decodeCanvas(c)).map((v:string)=>v.trim().toUpperCase()))];
- assert(decoded.length===1&&decoded[0]===code,'Barcode tidak terbaca/cocok pada resolusi termal');
+ const decoded=new Set<string>((await decodeCanvas(c)).map((v:string)=>v.trim().toUpperCase()));
+ // ZXing can miss oversampled QR finder patterns. Retry a bounded set of
+ // downsampled versions of the actual rendered sheet, never source metadata.
+ if(decoded.size===0){for(const max of [1200,750,600]){if(Math.max(c.width,c.height)<=max)continue;const small=document.createElement('canvas'),scale=max/Math.max(c.width,c.height);small.width=Math.round(c.width*scale);small.height=Math.round(c.height*scale);try{const ctx=small.getContext('2d',{willReadFrequently:true});assert(ctx,'Canvas tidak tersedia');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(c,0,0,small.width,small.height);for(const v of await decodeCanvas(small))decoded.add(v.trim().toUpperCase());}finally{releaseCanvas(small);}if(decoded.size)break;}}
+ const values=[...decoded];
+ assert(values.length===1&&values[0]===code,'Barcode tidak terbaca/cocok pada resolusi termal');
 }
 export function grayPixels(c:HTMLCanvasElement){
  const ctx=c.getContext('2d',{willReadFrequently:true});assert(ctx,'Canvas tidak tersedia');
