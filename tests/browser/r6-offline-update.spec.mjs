@@ -25,7 +25,7 @@ async function active(page){await expect.poll(()=>page.evaluate(()=>!!navigator.
 async function cacheNames(page){return page.evaluate(async()=>await caches.keys());}
 async function update(page){await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();window.__rfUpdate=[];const observe=()=>{const w=r.installing;if(w){window.__rfUpdate.push(w.state);w.addEventListener('statechange',()=>window.__rfUpdate.push(w.state));}};r.addEventListener('updatefound',observe,{once:true});observe();try{await r.update();}catch{window.__rfUpdate.push('update-error');}});}
 async function waiting(page){await expect.poll(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),{timeout:60000}).toBe(true);}
-async function openWork(page,id){const details=page.locator('.r2-workspace > details');if(!await details.evaluate(e=>e.open))await details.locator('> summary').click();await expect(page.locator('#r2-create')).toBeEnabled();if(id)await page.locator('#r2-select').selectOption(id);}
+async function openWork(page,id){const details=page.locator('.r2-workspace > details');if(!await details.evaluate(e=>e.open))await details.locator(':scope > summary').click();await expect(page.locator('#r2-create')).toBeEnabled();if(id)await page.locator('#r2-select').selectOption(id);}
 test('R6 actual worker lifecycle rejects corrupt update, waits for all tabs, repairs cache and rolls back exact shell without losing workspace',async({page,context,browserName})=>{
  test.skip(browserName!=='chromium','Chromium software lifecycle; real device validation is deferred');test.setTimeout(180000);
  const host=await versions(),a='resiflow-app:'+host.vA,b='resiflow-app:'+host.vB;

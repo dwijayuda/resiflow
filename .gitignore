@@ -6,3 +6,4 @@ test-results/
 .env*
 !.env.example
 dist-legacy-test/
+r6-operator-fixtures/
