@@ -130,3 +130,20 @@ test('R3 local corpus evaluation exports aggregate-only metrics with separate sp
  expect(report.development.correctSuggestions).toBe(1);expect(report.holdout.correctSuggestions).toBe(1);expect(report.automaticCoverage).toBeNull();expect(report.provenanceIndependentlyVerified).toBe(false);for(const d of docs)expect(raw).not.toContain(d.hash);expect(raw).not.toContain('SPXID');expect(raw).not.toContain('R3_PRIVATE_CANARY');
  expect((await download(page)).workspace).toEqual(before.workspace);expect(external).toEqual([]);expect(errors).toEqual([]);
 });
+
+test('R3 unequal T-junction splits persist exact source partition and reject invalid cuts',async({page})=>{
+ const {external,errors}=await boot(page);await add(page,await fixture(0,0),1);
+ await page.locator('#r3-cut').fill('3000');await page.locator('#r3-split').click();await expect(page.locator('#r3-count')).toContainText('2 wilayah');
+ await page.locator('#r3-region').selectOption({index:1});await page.locator('#r3-axis').selectOption('x');await page.locator('#r3-cut').fill('6500');await page.locator('#r3-split').click();await expect(page.locator('#r3-count')).toContainText('3 wilayah');
+ await page.locator('#r3-cut').fill('10000');await page.locator('#r3-split').click();await expect(page.locator('#r3-message')).toContainText('Gagal');await expect(page.locator('#r3-count')).toContainText('3 wilayah');
+ await page.locator('#r3-save').click();await expect(page.locator('#r2-status')).toContainText('Revisi 3');
+ const out=await download(page);expect(out.workspace.snapshot.batches[0].documents[0].regions.map(r=>r.rect)).toEqual([[0,0,10000,3000],[0,3000,6500,10000],[6500,3000,10000,10000]]);expect(out.workspace.snapshot.batches[0].units).toHaveLength(0);expect(external).toEqual([]);expect(errors).toEqual([]);
+});
+test('R3 shipment-level evaluator checks complete multipage sets and exports only aggregate counts',async({page})=>{
+ const {external,errors}=await boot(page);await add(page,await fixture(4,0),1);await add(page,await fixture(4,1),2);
+ const before=await download(page),docs=before.workspace.snapshot.batches[0].documents;
+ const truth={version:2,source:'synthetic',permissionConfirmed:true,frozenBeforeEvaluation:true,profile:'spx-id-hypothesis-v1',documents:docs.map((d,i)=>({hash:d.hash,split:i===0?'development':'holdout',cohort:'cohort-'+i,regions:d.regions.map(r=>({id:r.id,page:r.page,rect:r.rect,role:'required',shipment:'u'})),shipments:[{id:'u',identity:{carrier:'spx',code:code(4,i)},eligible:true,regions:d.regions.map(r=>r.id)}]}))};
+ await page.locator('.r3-corpus summary').click();await page.locator('#r3-truth-file').setInputFiles({name:'R3_PRIVATE_CANARY.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(truth))});await expect(page.locator('#r3-truth-run')).toBeEnabled();await page.locator('#r3-truth-run').click();await expect(page.locator('#r3-truth-message')).toContainText('Evaluasi kandidat selesai',{timeout:90000});
+ const dl=page.waitForEvent('download');await page.locator('#r3-truth-export').click();const raw=await readFile(await(await dl).path(),'utf8'),report=JSON.parse(raw);
+ expect(report.development.exactCompleteSuggestions).toBe(1);expect(report.holdout.exactCompleteSuggestions).toBe(1);expect(report.holdout.requiredRegions).toBe(2);expect(report.automaticCoverage).toBeNull();expect(report.automaticProfileEnabled).toBe(false);expect(raw).not.toContain('SPXID');expect(raw).not.toContain('cohort-0');for(const d of docs)expect(raw).not.toContain(d.hash);expect((await download(page)).workspace).toEqual(before.workspace);expect(external).toEqual([]);expect(errors).toEqual([]);
+});
