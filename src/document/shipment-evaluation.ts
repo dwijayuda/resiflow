@@ -23,13 +23,13 @@ export function parseShipmentTruth(raw:string,sources:Document[]):ShipmentTruth{
   check(d.split==='development'||d.split==='holdout','Split tidak valid');check(token(d.cohort),'Cohort privat wajib');
   check(!cohorts.has(d.cohort)||cohorts.get(d.cohort)===d.split,'Cohort muncul pada kedua split');cohorts.set(d.cohort,d.split);splits.add(d.split);
   check(Array.isArray(d.regions)&&d.regions.length>0&&(count+=d.regions.length)<=2000,'Batas wilayah');
-  for(const q of d.regions){exact(q,['id','page','rect','role','shipment']);check(token(q.id)&&['required','nonlabel','negative','unsupported','corrupt'].includes(String(q.role)),'Wilayah/role tidak valid');check(q.role==='required'?token(q.shipment):q.shipment===null,'Pemilik komponen tidak valid');}
+  for(const q of d.regions){exact(q,['id','page','rect','role','shipment']);check(token(q.id)&&typeof q.role==='string'&&['required','nonlabel','negative','unsupported','corrupt'].includes(q.role),'Wilayah/role tidak valid');check(q.role==='required'?token(q.shipment):q.shipment===null,'Pemilik komponen tidak valid');}
   validateDocument({hash:src.hash,pageCount:src.pageCount,regions:d.regions.map(q=>({id:q.id,page:q.page,rect:q.rect,kind:'unresolved'}))});
   check(Array.isArray(d.shipments)&&d.shipments.length<=d.regions.length,'Batas shipment');
   const units=new Set<string>(),identities=new Set<string>();
   for(const u of d.shipments){
    exact(u,['id','identity','eligible','regions']);check(token(u.id)&&!units.has(u.id),'Shipment duplikat');units.add(u.id);
-   exact(u.identity,['carrier','code']);const identity=u.identity as Identity;
+   exact(u.identity,['carrier','code']);const identity=u.identity as unknown as Identity;
    check(typeof identity.carrier==='string'&&/^[a-z][a-z0-9-]{0,31}$/.test(identity.carrier)&&typeof identity.code==='string'&&/^[A-Z0-9]{8,32}$/.test(identity.code)&&/\d/.test(identity.code),'Identitas tidak valid');
    check(!identities.has(key(identity)),'Identitas shipment duplikat');identities.add(key(identity));
    check(typeof u.eligible==='boolean'&&(!u.eligible||matchesProfile(identity)),'Shipment eligible di luar hipotesis');
