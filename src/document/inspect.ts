@@ -1,7 +1,8 @@
 // Bounded per-session inspection. These are engineering limits, not claims of hard real-time containment.
 import {pdfjs,decodeCanvas} from '../pdf.mjs';
 import {GRID,type Rect,type Region} from '../domain/reference';
-import {textCandidates,suggestion,type CandidateEvidence} from './classification';
+import {textCandidates,type CandidateEvidence} from './classification';
+import {assessProfile} from './profiles';
 export const REVIEW_LIMITS={regions:24,pages:24,pixels:3240000,textItems:20000,textChars:2000000,candidates:128,sourceBytes:50*1024*1024,timeoutMs:90000} as const;
 export type Inspection=CandidateEvidence&{page:number;rotation:number;widthMm:number;heightMm:number;preview:string;proposed:string|null;complete:false};
 export type ReviewTarget=Pick<Region,'id'|'page'|'rect'>;
@@ -76,7 +77,7 @@ export async function inspectRegions(bytes:Uint8Array,targets:ReviewTarget[],opt
        finally{release(sub);}
       }
       guard();const e={text:[...perRegion.get(t.id)!],decoded:[...decoded].slice(0,REVIEW_LIMITS.candidates),errors};
-      results.set(t.id,{...e,page:index,rotation:p.rotate,widthMm:vp.width*25.4/72,heightMm:vp.height*25.4/72,preview:options.preview?region.toDataURL('image/png'):'',proposed:suggestion(e),complete:false});
+      results.set(t.id,{...e,page:index,rotation:p.rotate,widthMm:vp.width*25.4/72,heightMm:vp.height*25.4/72,preview:options.preview?region.toDataURL('image/png'):'',proposed:assessProfile(e).identity?.code??null,complete:false});
       options.onProgress?.(results.size,targets.length);
      }finally{release(region);}
     }
