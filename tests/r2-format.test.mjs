@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {freshWorkspace,digest,validateBundle,encodeBundle,decodeBundle,hasOperationalHistory} from '../src/workspace/format.ts';
+import {freshWorkspace,digest,validateWorkspace,validateBundle,encodeBundle,decodeBundle,hasOperationalHistory} from '../src/workspace/format.ts';
 import {pack,unpack} from '../src/workspace/zip.ts';
 import {newBatch,transition,GRID,regionRef} from '../src/domain/reference.ts';
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -24,3 +24,12 @@ test('operational history stays distinct from fresh or migrated unresolved sourc
  assert.equal(hasOperationalHistory(b.workspace),true);assert.equal(hasOperationalHistory((await decodeBundle(await encodeBundle(b))).workspace),true);
 });
 test('page checker rejects archive claiming wrong source page count before any write',async()=>{const a=await encodeBundle(await sample());let checked=0;await assert.rejects(()=>decodeBundle(a,async(_bytes,n)=>{checked++;assert.equal(n,2);}),/1 !== 2/);assert.equal(checked,1);});
+
+test('workspace metadata just below cap is rejected if actual portable manifest exceeds it',async()=>{
+ const w=freshWorkspace('Large local metadata'),max=8*1024*1024;w.legacy={format:'v2',claims:''};
+ const base=enc.encode(JSON.stringify(w)).length;
+ w.legacy.claims='"'.repeat(Math.floor((max-base-8)/2));
+ assert.ok(enc.encode(JSON.stringify(w)).length<=max);
+ validateWorkspace(w);
+ await assert.rejects(()=>validateBundle({workspace:w,blobs:[]}),/manifest exceeds file limit/);
+});
