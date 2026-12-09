@@ -10,7 +10,7 @@ export default function DocumentReview(props:Props){
  useEffect(()=>{props.onDraftDirty?.(dirty);return()=>props.onDraftDirty?.(false);},[dirty,props.onDraftDirty]);
  const doc=props.batch.documents.find(d=>d.hash===hash)??props.batch.documents[0];
  if(!doc)return null;
- return <details className="r3-review"><summary><strong>2 · Periksa dokumen dan komponen</strong></summary>
+ return <details id="r6-review" className="r3-review"><summary><strong>2 · Periksa dokumen dan komponen</strong></summary>
  <p>Profil otomatis belum tervalidasi dengan dokumen marketplace nyata. Kandidat bukan bukti identitas lengkap. Periksa secara manual sebelum menyimpan.</p>
  <label>Dokumen <select id="r3-document" value={doc.hash} disabled={props.disabled} onChange={e=>{if(dirty&&!confirm('Buang perubahan klasifikasi yang belum disimpan?'))return;setDirty(false);setHash(e.target.value);}}>{props.batch.documents.map((d,i)=><option key={d.hash} value={d.hash}>PDF {i+1} · {d.hash.slice(0,12)}</option>)}</select></label>
  <Editor key={props.batch.id+':'+doc.hash+':'+props.batch.rev} {...props} doc={doc} onDirty={setDirty}/>
