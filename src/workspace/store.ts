@@ -38,7 +38,7 @@ export class WorkspaceStore implements LocalRepository {
    },fail);
   });
  }
- async read(id:string):Promise<Snapshot>{const {meta,bundle}=await this.inspect(id);assert(!meta.quarantined,'imported operational claims require review');return bundle.workspace.snapshot;}
+ async read(id:string):Promise<Snapshot>{const {meta,bundle}=await this.inspect(id);assert(!meta.quarantined,'imported operational claims require review');await validateBundle(bundle);return bundle.workspace.snapshot;}
  private async insert(input:Bundle,sourceId:string|null,quarantined:boolean):Promise<RecordMeta>{
   const bundle=structuredClone(input);await validateBundle(bundle);
   const id=bundle.workspace.snapshot.workspaceId,meta:RecordMeta={profile:this.profile,id,workspace:bundle.workspace,quarantined,sourceId,checkpoint:null};
