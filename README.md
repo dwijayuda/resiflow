@@ -13,6 +13,6 @@ Initial scope: Shopee PDF recovery, exact barcode matching, duplicate detection,
 - [Simplified product architecture, roadmap and acceptance gates](docs/ROADMAP.md)
 - [Agent instructions and regular-chat prompts](AGENTS.md)
 
-Planning baseline only. The repository was empty before initialization; legacy ResiFlow artifacts are not yet imported. No stage is approved, no app has been deployed. R0 must recover the previous artifacts and verify actual dependencies and browser behavior.
+R0 candidate on `feature/r0-recovery-baseline`. See [status](docs/STATUS.md), [recovery audit](docs/R0-RECOVERY.md) and [runbook](docs/R0-RUNBOOK.md). No stage is approved and no app has been deployed. The archived HTML in `legacy/` is for provenance, not deployment.
 
 Proposed stack: Vite + TypeScript + React, IndexedDB and portable .resiflow archives, bundled PDF.js/pdf-lib/ZXing, PWA, Firebase Hosting/Auth/Firestore for the minimal commercial layer. No single-HTML restriction, custom backend, payment gateway or DRM.
