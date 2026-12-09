@@ -1,13 +1,14 @@
 import {useEffect,useRef,useState,type ChangeEvent} from 'react';
 import {WorkspaceStore,type RecordMeta} from './store';
 import {assert,decodeBundle,MAX_ARCHIVE,MAX_ENTRY,type Bundle} from './format';
-import {appendPdf,checkPdf,migrateJSON,migrateCurrentV2} from './migration';
+import {appendPdf,checkPdf,migrateJSON,migrateCurrentV2,prepareWorkspaceParser} from './migration';
 import {canPick,filename,offerDownload,pickSave,saveDirect,type SaveHandle} from './files';
 import {newBatch} from '../domain/reference';
 export default function WorkspacePanel(){
  const [profile,setProfile]=useState('local'),[profileDraft,setProfileDraft]=useState('local'),[name,setName]=useState('Workspace baru'),[rows,setRows]=useState<RecordMeta[]>([]),[selected,setSelected]=useState(''),[batch,setBatch]=useState(''),[message,setMessage]=useState('Memuat workspace lokal…'),[busy,setBusy]=useState(true);
- const [store,setStore]=useState<WorkspaceStore|null>(null);const [storageNote,setStorageNote]=useState('');const guard=useRef(false),file=useRef<{id:string;profile:string;handle:SaveHandle;hash:string}|null>(null),open=useRef<HTMLInputElement>(null),legacy=useRef<HTMLInputElement>(null),pdf=useRef<HTMLInputElement>(null);
+ const [store,setStore]=useState<WorkspaceStore|null>(null);const [storageNote,setStorageNote]=useState('');const [parser,setParser]=useState<'loading'|'ready'|'unavailable'>('loading');const guard=useRef(false),file=useRef<{id:string;profile:string;handle:SaveHandle;hash:string}|null>(null),open=useRef<HTMLInputElement>(null),legacy=useRef<HTMLInputElement>(null),pdf=useRef<HTMLInputElement>(null);
  const active=rows.find(r=>r.id===selected),ws=active?.workspace;
+ useEffect(()=>{let cancelled=false;void prepareWorkspaceParser().then(()=>{if(!cancelled)setParser('ready');}).catch(()=>{if(!cancelled)setParser('unavailable');});return()=>{cancelled=true;};},[]);
  useEffect(()=>{let cancelled=false,db:WorkspaceStore|undefined;setBusy(true);setRows([]);setSelected('');setBatch('');file.current=null;setStore(null);setStorageNote('');
   void WorkspaceStore.open(profile).then(async s=>{db=s;const list=await s.list();if(cancelled){s.close();return;}setStore(s);setRows(list);setMessage('Workspace lokal siap.');}).catch(e=>{if(!cancelled)setMessage(String(e.message??e));}).finally(()=>{if(!cancelled)setBusy(false);});
   return()=>{cancelled=true;db?.close();};
@@ -26,6 +27,7 @@ export default function WorkspacePanel(){
  const disabled=busy||!store,editDisabled=disabled||!active||active.quarantined;
  return <section className="r2-workspace" aria-label="Workspace file lokal">
  <details><summary><strong>Workspace lokal (.resiflow)</strong> — penyimpanan dan pemulihan</summary>
+ <p id="r2-parser" role="status">{parser==='ready'?'Pemroses PDF lokal siap':parser==='loading'?'Memuat pemroses PDF lokal…':'Pemroses PDF belum tersedia; sambungkan internet untuk impor. Ekspor data tetap tersedia.'}</p>
  <p>Workspace baru menyimpan PDF sumber dan metadata secara lokal. Pemeriksaan resi tahap lama di bawah tetap terpisah; hasil impor belum dianggap terverifikasi. Tidak ada unggahan.</p>
  <div className="row"><label>Profil lokal <input id="r2-profile" value={profileDraft} maxLength={100} onChange={e=>setProfileDraft(e.target.value)} disabled={disabled}/></label><button id="r2-switch" disabled={disabled} onClick={()=>{if(!/^[a-zA-Z0-9_-]{1,100}$/.test(profileDraft)){setMessage('Profil hanya huruf, angka, - atau _.');return;}setProfile(profileDraft);}}>Ganti profil</button><span id="r2-current-profile">{profile}</span></div>
  <p className="hint">Pemisahan profil mencegah kesalahan pemilihan, bukan perlindungan akun atau enkripsi. Panel operasi lama menggunakan database terpisah dan tidak mengikuti profil ini.</p>
