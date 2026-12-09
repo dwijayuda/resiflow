@@ -1,7 +1,7 @@
 import type {Snapshot,LocalBlob} from '../domain/ports';
-import type {Batch,Command} from '../domain/reference';
+import type {Batch,Command} from '../domain/reference.ts';
 import {verifyHistory} from '../domain/reference';
-import {pack,unpack,MAX_ARCHIVE,MAX_ENTRY,MAX_META,MAX_ENTRIES} from './zip';
+import {pack,unpack,MAX_ARCHIVE,MAX_ENTRY,MAX_META,MAX_ENTRIES} from './zip.ts';
 export {MAX_ARCHIVE,MAX_ENTRY};
 export type Workspace={snapshot:Snapshot;name:string;sources:{hash:string;name:string}[];legacy:{format:'v1'|'v2';claims:string}|null};
 export type Bundle={workspace:Workspace;blobs:LocalBlob[]};
@@ -85,7 +85,7 @@ export async function encodeBundle(input:Bundle):Promise<Uint8Array>{
  return pack([{name:'manifest.json',bytes:enc.encode(JSON.stringify(manifest))},...input.blobs.slice().sort((a,b)=>a.sha256.localeCompare(b.sha256)).map(b=>({name:'pdf/'+b.sha256+'.pdf',bytes:b.bytes}))]);
 }
 export async function decodeBundle(bytes:Uint8Array,pdfCheck?:(bytes:Uint8Array,pages:number)=>Promise<void>):Promise<Bundle>{
- const entries=unpack(bytes),raw=entries.get('manifest.json');assert(raw,'missing manifest');const m:unknown=JSON.parse(dec.decode(raw));
+ const entries=unpack(bytes),raw=entries.get('manifest.json');assert(raw,'missing manifest');const serialized=dec.decode(raw),m:unknown=JSON.parse(serialized);assert(JSON.stringify(m)===serialized,'manifest is not canonical JSON');
  shape(m,['format','version','workspace','workspaceHash','blobs']);assert(m.format==='resiflow'&&m.version===1&&isHash(m.workspaceHash)&&arr(m.blobs,MAX_ENTRIES-1),'unsupported workspace version');
  validateWorkspace(m.workspace);assert(await digest(enc.encode(JSON.stringify(m.workspace)))===m.workspaceHash,'metadata checksum mismatch');
  const blobs:LocalBlob[]=[];entries.delete('manifest.json');
