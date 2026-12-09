@@ -4,9 +4,10 @@ import {draftOf,replacePageGrid,splitRegion,manualClassification,type DraftRegio
 import {inspectRegion,inspectRegions,REVIEW_LIMITS,type Inspection} from './inspect';
 import CorpusReview from './CorpusReview';
 
-type Props={batch:Batch;disabled:boolean;load:(hash:string)=>Promise<Uint8Array>;commit:(c:Extract<Command,{kind:'classify'}>)=>Promise<void>};
+type Props={onDraftDirty?:(dirty:boolean)=>void;batch:Batch;disabled:boolean;load:(hash:string)=>Promise<Uint8Array>;commit:(c:Extract<Command,{kind:'classify'}>)=>Promise<void>};
 export default function DocumentReview(props:Props){
  const [hash,setHash]=useState(''),[dirty,setDirty]=useState(false);
+ useEffect(()=>{props.onDraftDirty?.(dirty);return()=>props.onDraftDirty?.(false);},[dirty,props.onDraftDirty]);
  const doc=props.batch.documents.find(d=>d.hash===hash)??props.batch.documents[0];
  if(!doc)return null;
  return <details className="r3-review"><summary><strong>Pemeriksaan dokumen lokal (R3)</strong></summary>

@@ -14,6 +14,8 @@ Prioritize a complete commercially useful local-first application. Use coherent 
 - Maintain concise milestone status and final exact-head evidence in PR body; avoid repetitive research, reports and routine owner confirmations. Request decisions only at acceptance, consequential architecture changes, genuine external blockers or roadmap changes.
 - R3a engineering precedes owner approval and manual-first R4–R7. R3b empirical validation stays mandatory before any automatic profile activation and commercial release/pilot. No synthetic or manual suggestion result substitutes for real coverage. Automatic approval remains disabled. No merge or deploy without authorization.
  
+- Owner-approved R4 sequencing revision: real USB scanner and physical Android camera validation are mandatory at R8 on the release candidate, before R9 pilot/commercial release. They do not block R4 engineering acceptance, but remain outstanding until real evidence passes. All other stage-specific hardware, user, staging, independent/adversarial review and owner approval requirements are unchanged. Do not treat this narrow revision as a general waiver or authorization to begin R5.
+
 ## Work protocol
 - Recover actual repository HEAD, branches, pull requests, CI, prior decisions and source artifacts before coding. Never invent files, test results, deployment or approval.
 - Only the explicitly authorized stage may be implemented. Use separate feature branch and draft PR. Do not merge, deploy to production or advance without explicit owner approval. If next stage requires previous approval, stop and request it. Planning baseline initialization is not stage approval.
