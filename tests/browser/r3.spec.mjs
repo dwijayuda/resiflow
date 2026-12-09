@@ -1,14 +1,12 @@
 import {test,expect} from '@playwright/test';
 import {PDFDocument,StandardFonts,degrees,rgb} from 'pdf-lib';
-import {QRCodeWriter,BarcodeFormat,QRCodeReader,BinaryBitmap,HybridBinarizer,RGBLuminanceSource,DecodeHintType} from '@zxing/library';
+import {qrModule} from '../fixtures/r3-qr-matrices.mjs';
 import {deflateSync} from 'node:zlib';
 import {readFile} from 'node:fs/promises';
 import {decodeBundle} from '../../src/workspace/format.ts';
-// Lossless grayscale PNG, generated locally from a real ZXing matrix.
+// Lossless grayscale PNG using independently generated frozen QR matrices.
 function chunk(type,data){const name=Buffer.from(type),body=Buffer.concat([name,data]);let crc=0xffffffff;for(const b of body){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}const len=Buffer.alloc(4),sum=Buffer.alloc(4);len.writeUInt32BE(data.length);sum.writeUInt32BE((crc^0xffffffff)>>>0);return Buffer.concat([len,body,sum]);}
-function qrPng(value){const matrix=new QRCodeWriter().encode(value,BarcodeFormat.QR_CODE,1,1,new Map()),scale=6,w=matrix.getWidth()*scale,h=matrix.getHeight()*scale,gray=new Uint8ClampedArray(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)gray[y*w+x]=matrix.get(Math.floor(x/scale),Math.floor(y/scale))?0:255;
- // Confirm fixture integrity before embedding; does not replace browser decoding.
- expect(new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(gray,w,h))),new Map([[DecodeHintType.PURE_BARCODE,true]])).getText()).toBe(value);
+function qrPng(value){const scale=6,w=29*scale,h=w,gray=new Uint8ClampedArray(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)gray[y*w+x]=qrModule(value,Math.floor(x/scale),Math.floor(y/scale))?0:255;
  const raw=Buffer.alloc((w+1)*h);for(let y=0;y<h;y++)raw.set(gray.subarray(y*w,(y+1)*w),y*(w+1)+1);const header=Buffer.alloc(13);header.writeUInt32BE(w,0);header.writeUInt32BE(h,4);header[8]=8;header[9]=0;return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);}
 
 const W=100/25.4*72,H=150/25.4*72;
@@ -105,4 +103,12 @@ test('R3 multiple symbols in one unsplit region do not yield single candidate',a
  const {external,errors}=await boot(page);await add(page,await fixture(3,0),1);
  const p=await inspect(page);await expect(page.locator('#r3-decoded')).toContainText(code(3,0,0));await expect(page.locator('#r3-decoded')).toContainText(code(3,0,1));
  expect(p).toBe('Tidak ada kandidat tunggal yang cocok');await expect(page.locator('#r3-count')).toContainText('0 komponen');expect(external).toEqual([]);expect(errors).toEqual([]);
+});
+
+test('R3 quarantined archive creates source-only editable review copy without modifying imported history',async({page})=>{
+ const {external,errors}=await boot(page);await add(page,await fixture(0,0),1);await inspect(page);await page.locator('#r3-kind').selectOption('component');await page.locator('#r3-code').fill(code(0,0));await page.locator('#r3-reason').fill('Synthetic manual review');await page.locator('#r3-save').click();await expect(page.locator('#r2-status')).toContainText('Revisi 3');
+ const pending=page.waitForEvent('download');await page.locator('#r2-download').click();const archive=await readFile(await(await pending).path());
+ await page.locator('#r2-open-input').setInputFiles({name:'review.resiflow',mimeType:'application/zip',buffer:archive});await expect(page.locator('#r2-status')).toContainText('Riwayat impor belum dipercaya');const quarantined=await page.locator('#r2-select').inputValue();await page.locator('#r3-rereview').click();await expect(page.locator('#r2-message')).toContainText('Salinan dipulihkan');await expect(page.locator('#r2-add-batch')).toBeEnabled();
+ const fresh=await download(page);expect(fresh.workspace.snapshot.batches[0].units).toHaveLength(0);expect(fresh.workspace.snapshot.batches[0].documents[0].regions.every(r=>r.kind==='unresolved')).toBe(true);expect(fresh.blobs).toEqual((await decodeBundle(new Uint8Array(archive))).blobs);
+ await page.locator('#r2-select').selectOption(quarantined);await expect(page.locator('#r2-status')).toContainText('Riwayat impor belum dipercaya');expect((await download(page)).workspace.snapshot.batches[0].units).toHaveLength(1);expect(external).toEqual([]);expect(errors).toEqual([]);
 });
