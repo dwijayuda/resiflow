@@ -88,6 +88,8 @@ jobs:
           tar -xzf resiflow-r0-dist.tar.gz -C dist
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Build non-shipped legacy regression harness
+        run: npm run build:legacy-test
       - name: All non-corpus browser workflows on unchanged HTTPS artifact
         env:
           R0_STATIC_HTTPS: '1'
@@ -102,8 +104,6 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: warn
-      - name: Build non-shipped legacy regression harness
-        run: npm run build:legacy-test
       - name: Historical R0 browser assertions (separate test-only build)
         id: historical
         env:

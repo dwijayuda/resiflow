@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {PDFDocument} from 'pdf-lib';
 import {readFile,writeFile} from 'node:fs/promises';
+import {resolve,extname,sep} from 'node:path';
 import {freshWorkspace,digest,encodeBundle,decodeBundle} from '../../src/workspace/format.ts';
 import {newBatch,transition,regionRef,GRID} from '../../src/domain/reference.ts';
 async function fixture(n=2){const d=await PDFDocument.create();for(let i=0;i<n;i++)d.addPage([283.46,425.2]);return Buffer.from(await d.save());}
@@ -47,15 +48,29 @@ test('R2 native browser file writes via actual FileSystemFileHandle (OPFS test h
  await page.locator('#r2-add-batch').click();await page.locator('#r2-save').click();await expect(page.locator('#r2-message')).toContainText('Checkpoint file tersimpan');await expect(page.locator('#r2-status')).toContainText('Revisi terakhir ditulis ke file');
 });
 test('R2 migrates real v2 browser database without trusting or modifying legacy status',async({page})=>{
- await boot(page);const bytes=await fixture();
- await page.locator('#file').setInputFiles(payload(bytes));await page.locator('#import').click();await expect(page.locator('#message')).toContainText('1 PDF diimpor');
+ const bytes=await fixture(),root=resolve('dist-legacy-test'),origin=process.env.R0_STATIC_HTTPS==='1'?'https://127.0.0.1:4174':'http://127.0.0.1:4173';
+ // Load the actual non-shipped R0 build at the same origin solely to create
+ // authentic v2 IndexedDB data. No production route, switch, or writer is added.
+ const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.wasm':'application/wasm','.png':'image/png'};
+ const historical=async route=>{const url=new URL(route.request().url());if(url.origin!==origin||route.request().method()!=='GET'||url.search){await route.abort();return;}
+  const pathname=url.pathname==='/'?'/index.html':url.pathname;
+  if(!/^\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/.test(pathname)||pathname.split('/').includes('..')){await route.fulfill({status:404});return;}
+  const file=resolve(root,'.'+pathname);if(!file.startsWith(root+sep)){await route.fulfill({status:404});return;}
+  try{const body=await readFile(file);await route.fulfill({status:200,body,contentType:mime[extname(file)]??'application/octet-stream',headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}catch{await route.fulfill({status:404});}
+ };
+ await page.route('**/*',historical);
+ try{await page.goto(origin);await expect(page.locator('#import')).toBeEnabled();await page.locator('#file').setInputFiles(payload(bytes));await page.locator('#import').click();await expect(page.locator('#message')).toContainText('1 PDF diimpor');}
+ finally{await page.unroute('**/*',historical);}
+ // Real production artifact now reads the original same-origin legacy DB.
+ const requests=await boot(page);await expect(page.locator('#file')).toHaveCount(0);await expect(page.locator('#import')).toHaveCount(0);
  const before=await page.evaluate(async()=>{const db=await new Promise((res,rej)=>{const q=indexedDB.open('resiflow-v2');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});return new Promise((res,rej)=>{const t=db.transaction('state','readonly'),q=t.objectStore('state').get('root');t.oncomplete=()=>{db.close();res(q.result);};t.onabort=()=>rej(t.error);});});
  await page.locator('#r2-migrate-db').click();await expect(page.locator('#r2-message')).toContainText('Salinan dipulihkan');await expect(page.locator('#r2-count')).toContainText('2 halaman');
  const archive=await download(page);expect(archive.includes(bytes)).toBe(true);expect(archive.includes(Buffer.from('"format":"v2"'))).toBe(true);expect(archive.includes(Buffer.from('"kind":"unresolved"'))).toBe(true);
  const after=await page.evaluate(async()=>{const db=await new Promise((res,rej)=>{const q=indexedDB.open('resiflow-v2');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});return new Promise((res,rej)=>{const t=db.transaction('state','readonly'),q=t.objectStore('state').get('root');t.oncomplete=()=>{db.close();res(q.result);};t.onabort=()=>rej(t.error);});});expect(after).toEqual(before);
+ const originalBytes=await page.evaluate(async ({batch,id})=>{const db=await new Promise((res,rej)=>{const q=indexedDB.open('resiflow-v2');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});return new Promise((res,rej)=>{const t=db.transaction('binary','readonly'),q=t.objectStore('binary').get('doc/'+batch+'/'+id);t.oncomplete=()=>{db.close();res(Array.from(new Uint8Array(q.result)));};t.onabort=()=>rej(t.error);});},{batch:before.batches[0].id,id:before.batches[0].documents[0].id});expect(Buffer.from(originalBytes)).toEqual(bytes);
  const d=before.batches[0].documents[0],json={app:'resiflow',v:2,batches:before.batches,documents:[{batch:before.batches[0].id,id:d.id,b64:bytes.toString('base64')}]};
  await page.locator('#r2-legacy-input').setInputFiles(payload(Buffer.from(JSON.stringify(json)),'v2.json'));await expect(page.locator('#r2-message')).toContainText('Salinan dipulihkan');await expect(page.locator('#r2-count')).toContainText('2 halaman');await expect(page.locator('#r2-select option')).toHaveCount(3);
- json.documents[0].b64=Buffer.from('damaged').toString('base64');await page.locator('#r2-legacy-input').setInputFiles(payload(Buffer.from(JSON.stringify(json)),'v2-bad.json'));await expect(page.locator('#r2-message')).toContainText('checksum');await expect(page.locator('#r2-select option')).toHaveCount(3);
+ json.documents[0].b64=Buffer.from('damaged').toString('base64');await page.locator('#r2-legacy-input').setInputFiles(payload(Buffer.from(JSON.stringify(json)),'v2-bad.json'));await expect(page.locator('#r2-message')).toContainText('checksum');await expect(page.locator('#r2-select option')).toHaveCount(3);expect(requests).toEqual([]);
 });
 
 test('R2 imported operational history is quarantined and exportable, wrong PDF page count is atomic rejection',async({page})=>{
