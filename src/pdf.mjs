@@ -13,12 +13,21 @@ async function detector(){return detectorPromise??=(async()=>{try{if(!globalThis
 async function decodeCanvas(c){
  let v=[];const d=await detector();if(d)try{v=(await d.detect(c)).map(x=>x.rawValue);}catch{}if(v.length)return v;
  const z=await zxing();if(!z.MultiFormatReader||!z.RGBLuminanceSource)throw Error('Decoder barcode tidak kompatibel.');
- const ctx=c.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Kanvas barcode tidak tersedia.');
- const {data}=ctx.getImageData(0,0,c.width,c.height),gray=new Uint8ClampedArray(c.width*c.height);
- for(let i=0,j=0;i<data.length;i+=4,j++){const a=data[i+3]/255;gray[j]=Math.round(((data[i]+2*data[i+1]+data[i+2])/4)*a+255*(1-a));}
- const r=new z.MultiFormatReader(),hints=new Map([[z.DecodeHintType.TRY_HARDER,true]]);
- try{const bm=new z.BinaryBitmap(new z.HybridBinarizer(new z.RGBLuminanceSource(gray,c.width,c.height)));return [r.decode(bm,hints).getText()];}
- catch(e){if([z.NotFoundException,z.ChecksumException,z.FormatException].some(T=>typeof T==='function'&&e instanceof T))return [];throw e;}finally{r.reset();}
+ const hints=new Map([[z.DecodeHintType.TRY_HARDER,true]]);
+ function decodePixels(canvas){
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Kanvas barcode tidak tersedia.');
+  const {data}=ctx.getImageData(0,0,canvas.width,canvas.height),gray=new Uint8ClampedArray(canvas.width*canvas.height);
+  for(let i=0,j=0;i<data.length;i+=4,j++){const a=data[i+3]/255;gray[j]=Math.round(((data[i]+2*data[i+1]+data[i+2])/4)*a+255*(1-a));}
+  const reader=new z.MultiFormatReader();
+  try{const bm=new z.BinaryBitmap(new z.HybridBinarizer(new z.RGBLuminanceSource(gray,canvas.width,canvas.height)));return [reader.decode(bm,hints).getText()];}
+  catch(e){if([z.NotFoundException,z.ChecksumException,z.FormatException].some(T=>typeof T==='function'&&e instanceof T))return [];throw e;}finally{reader.reset();}
+ }
+ v=decodePixels(c);if(v.length)return v;
+ // Retry smaller full-page image to reduce rasterization seams and oversampling.
+ const factor=Math.min(1,900/Math.max(c.width,c.height));if(factor===1)return [];
+ const reduced=document.createElement('canvas');reduced.width=Math.max(1,Math.round(c.width*factor));reduced.height=Math.max(1,Math.round(c.height*factor));
+ try{const ctx=reduced.getContext('2d',{willReadFrequently:true});ctx.fillStyle='white';ctx.fillRect(0,0,reduced.width,reduced.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(c,0,0,reduced.width,reduced.height);return decodePixels(reduced);}
+ finally{reduced.width=0;reduced.height=0;}
 }
 async function renderPage(pg,max=1800){const p=pg.getViewport({scale:1});const scale=Math.min(max/Math.max(p.width,p.height),4);if(!Number.isFinite(scale)||scale<=0)throw Error('Dimensi PDF tidak valid');const vp=pg.getViewport({scale});const c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);await pg.render({canvas:c,canvasContext:c.getContext('2d',{willReadFrequently:true}),viewport:vp,background:'rgb(255,255,255)'}).promise;return c;}
 function textLines(items){const rows=[];for(const i of items){if(typeof i.str!=='string'||!i.transform)continue;const [,,,,x,y]=i.transform;let row=rows.find(r=>Math.abs(r.y-y)<2.5);if(!row){row={y,parts:[]};rows.push(row);}row.parts.push({x,s:i.str});}return rows.sort((a,b)=>b.y-a.y).map(r=>r.parts.sort((a,b)=>a.x-b.x).map(x=>x.s).join(' '));}
