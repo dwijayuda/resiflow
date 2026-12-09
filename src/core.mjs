@@ -15,7 +15,7 @@ function evidence(lines,barcodes){
  }
  const printed=[...new Set([...candidates,...visible])], decoded=[...new Set(barcodes.map(normalize).filter(validCode))];
  // Multiple apparent tracking numbers or conflicting text remain unresolved.
- const agreed=printed.length===1&&decoded.includes(printed[0]);
+ const agreed=printed.length===1&&decoded.length===1&&decoded[0]===printed[0];
  return {printed,decoded,code:printed.length===1?printed[0]:null,verified:agreed};
 }
 function newBatch(name){return {id:uid(),name,created:Date.now(),documents:[],labels:[],jobs:[],events:[],finished:false,archived:false};}
