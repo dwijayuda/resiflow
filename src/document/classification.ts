@@ -34,7 +34,7 @@ export function pageGrid(page:number,rows:number,cols:number):Region[]{
 export function draftOf(doc:Document,units:Unit[]):DraftRegion[]{
  return doc.regions.map(region=>{
   const u=units.find(u=>u.regions.includes(regionRef(doc,region)));
-  return {region:structuredClone(region),carrier:u?.identity.carrier??'spx',code:u?.identity.code??'',group:u?.id??region.id,reason:u?.evidence.kind==='manual'?u.evidence.reason:region.reason??''};
+  return {region:structuredClone(region),carrier:u?.identity.carrier??'spx',code:u?.identity.code??'',group:u?.id.startsWith('r3-'+doc.hash+'-')?u.id.slice(68):u?.id??region.id,reason:u?.evidence.kind==='manual'?u.evidence.reason:region.reason??''};
  });
 }
 export function replacePageGrid(draft:DraftRegion[],page:number,rows:number,cols:number):DraftRegion[]{
