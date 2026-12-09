@@ -24,7 +24,7 @@ export async function inspectRegion(bytes:Uint8Array,page:number,rect:Rect):Prom
     if(inside(x*GRID/vp.width,y*GRID/vp.height,rect))for(const c of textCandidates(item.str))text.add(c);
    }
    canvas=await renderPage(p,1800);region=crop(canvas,rect);
-   const tiles:Rect[]=[[0,0,GRID,GRID],[0,0,6000,6000],[4000,0,GRID,6000],[0,4000,6000,GRID],[4000,4000,GRID,GRID]];
+   const tiles:Rect[]=[[0,0,GRID,GRID],[0,0,GRID,6000],[0,4000,GRID,GRID],[0,0,6000,GRID],[4000,0,GRID,GRID],[0,0,6000,6000],[4000,0,GRID,6000],[0,4000,6000,GRID],[4000,4000,GRID,GRID]];
    // Bounded overlapping search; decoder can miss additional symbols. No complete=true.
    for(const t of tiles){
     const sub=crop(region,t);
