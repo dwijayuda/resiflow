@@ -112,3 +112,21 @@ test('R3 quarantined archive creates source-only editable review copy without mo
  const fresh=await download(page);expect(fresh.workspace.snapshot.batches[0].units).toHaveLength(0);expect(fresh.workspace.snapshot.batches[0].documents[0].regions.every(r=>r.kind==='unresolved')).toBe(true);expect(fresh.blobs).toEqual((await decodeBundle(new Uint8Array(archive))).blobs);
  await page.locator('#r2-select').selectOption(quarantined);await expect(page.locator('#r2-status')).toContainText('Riwayat impor belum dipercaya');expect((await download(page)).workspace.snapshot.batches[0].units).toHaveLength(1);expect(external).toEqual([]);expect(errors).toEqual([]);
 });
+
+test('R3 batch review progress, cancellation and resource cap do not persist suggestions',async({page})=>{
+ const {external,errors}=await boot(page);await add(page,await fixture(3,0),1);
+ await page.locator('#r3-rows').fill('2');await page.locator('#r3-grid').click();await page.locator('#r3-batch-inspect').click();
+ await expect(page.locator('#r3-message')).toContainText('Pencarian batch selesai',{timeout:90000});await expect(page.locator('#r3-progress')).toHaveText('2 / 2');await expect(page.locator('#r3-batch-results li')).toHaveCount(2);await expect(page.locator('#r3-batch-results')).toContainText(code(3,0,0));await expect(page.locator('#r3-batch-results')).toContainText(code(3,0,1));await expect(page.locator('#r3-count')).toContainText('0 komponen');
+ await page.locator('#r3-rows').fill('8');await page.locator('#r3-cols').fill('8');await page.locator('#r3-grid').click();await page.locator('#r3-batch-inspect').click();await expect(page.locator('#r3-progress')).toContainText('/ 24');await page.locator('#r3-cancel').click();await expect(page.locator('#r3-message')).toContainText('Gagal',{timeout:90000});await expect(page.locator('#r3-batch-results')).toHaveCount(0);
+ const data=await download(page);expect(data.workspace.snapshot.batches[0].units).toHaveLength(0);expect(data.workspace.snapshot.batches[0].documents[0].regions).toHaveLength(1);expect(external).toEqual([]);expect(errors).toEqual([]);
+});
+test('R3 local corpus evaluation exports aggregate-only metrics with separate splits',async({page})=>{
+ const {external,errors}=await boot(page);await add(page,await fixture(0,0),1);await add(page,await fixture(0,1),2);
+ const before=await download(page),docs=before.workspace.snapshot.batches[0].documents;
+ const truth={version:1,source:'synthetic',permissionConfirmed:true,frozenBeforeEvaluation:true,documents:docs.map((d,i)=>({hash:d.hash,split:i===0?'development':'holdout',regions:d.regions.map(r=>({id:r.id,page:r.page,rect:r.rect,expected:code(0,i)}))}))};
+ await page.locator('.r3-corpus summary').click();await page.locator('#r3-truth-file').setInputFiles({name:'R3_PRIVATE_CANARY.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(truth))});
+ await expect(page.locator('#r3-truth-run')).toBeEnabled();await page.locator('#r3-truth-run').click();await expect(page.locator('#r3-truth-message')).toContainText('Evaluasi kandidat selesai',{timeout:90000});
+ const dl=page.waitForEvent('download');await page.locator('#r3-truth-export').click();const raw=await readFile(await(await dl).path(),'utf8'),report=JSON.parse(raw);
+ expect(report.development.correctSuggestions).toBe(1);expect(report.holdout.correctSuggestions).toBe(1);expect(report.automaticCoverage).toBeNull();expect(report.provenanceIndependentlyVerified).toBe(false);for(const d of docs)expect(raw).not.toContain(d.hash);expect(raw).not.toContain('SPXID');expect(raw).not.toContain('R3_PRIVATE_CANARY');
+ expect((await download(page)).workspace).toEqual(before.workspace);expect(external).toEqual([]);expect(errors).toEqual([]);
+});
