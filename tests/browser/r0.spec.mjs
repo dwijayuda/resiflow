@@ -11,8 +11,16 @@ function qrPng(value){const matrix=new QRCodeWriter().encode(value,BarcodeFormat
  // Confirm fixture integrity before embedding; does not replace browser decoding.
  expect(new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(gray,w,h))),new Map()).getText()).toBe(value);
  const raw=Buffer.alloc((w+1)*h);for(let y=0;y<h;y++)raw.set(gray.subarray(y*w,(y+1)*w),y*(w+1)+1);const header=Buffer.alloc(13);header.writeUInt32BE(w,0);header.writeUInt32BE(h,4);header[8]=8;header[9]=0;return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);}
-async function fixture(n){const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);for(let i=0;i<n;i++){const p=doc.addPage([W,H]);p.drawText('No Resi: '+code(i),{x:12,y:H-30,size:10,font});const q=await doc.embedPng(qrPng(code(i)));p.drawImage(q,{x:75,y:190,width:116,height:116});}return Buffer.from(await doc.save());}
-async function boot(page){const errors=[],external=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('request',q=>{if(/^https?:/.test(q.url())&&!q.url().startsWith('http://127.0.0.1:4173/'))external.push(q.url());});await page.route('**/*',route=>{const u=route.request().url();return /^https?:/.test(u)&&!u.startsWith('http://127.0.0.1:4173/')?route.abort():route.continue();});await page.addInitScript(()=>Object.defineProperty(window,'BarcodeDetector',{value:undefined,configurable:true}));await page.goto('/');await expect(page.locator('#import')).toBeEnabled();return {errors,external};}
+async function fixture(n,barcodeOverride){const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);for(let i=0;i<n;i++){const p=doc.addPage([W,H]);p.drawText('No Resi: '+code(i),{x:12,y:H-30,size:10,font});const q=await doc.embedPng(qrPng(barcodeOverride??code(i)));p.drawImage(q,{x:75,y:190,width:116,height:116});}return Buffer.from(await doc.save());}
+async function boot(page){
+ const errors=[],external=[],origin=process.env.R0_STATIC_HTTPS==='1'?'https://127.0.0.1:4174':'http://127.0.0.1:4173';
+ page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+ function forbidden(q){const u=q.url();return /^https?:/.test(u)&&(new URL(u).origin!==origin||!['GET','HEAD'].includes(q.method())||q.postData()!==null||/SPXID8000000|R0_PRIVATE_CANARY/i.test(decodeURIComponent(u)));}
+ page.on('request',q=>{if(forbidden(q))external.push(q.url());});
+ await page.route('**/*',route=>forbidden(route.request())?route.abort():route.continue());
+ await page.addInitScript(()=>Object.defineProperty(window,'BarcodeDetector',{value:undefined,configurable:true}));
+ await page.goto('/');await expect(page.locator('#import')).toBeEnabled();return {errors,external};
+}
 async function upload(page,bytes,name='synthetic.pdf'){await page.locator('#file').setInputFiles({name,mimeType:'application/pdf',buffer:bytes});await page.locator('#import').click();await expect(page.locator('#message')).toContainText('1 PDF diimpor',{timeout:120000});await expect(page.locator('#import')).toBeEnabled();}
 async function showBackup(page){await page.locator('summary').filter({hasText:'Penyimpanan & cadangan'}).click();}
 test('actual 55-page PDF import, barcode, preview, reload, scan, print and v2 backup restore',async({page},testInfo)=>{
@@ -51,4 +59,30 @@ test('missing source aborts print and leaves confirmation impossible',async({pag
 test('corrupted v2 backup restore leaves original batch untouched',async({page})=>{
  const {external}=await boot(page);await upload(page,await fixture(1));await showBackup(page);const dl=page.waitForEvent('download');await page.locator('#export').click();const data=JSON.parse(await readFile(await (await dl).path(),'utf8'));data.documents[0].b64=Buffer.from('damaged').toString('base64');
  page.once('dialog',d=>d.accept());await page.locator('#restore').setInputFiles({name:'bad-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await expect(page.locator('#message')).toContainText('Checksum PDF tidak cocok');await expect(page.locator('#batch option')).toHaveCount(1);await expect(page.locator('#total')).toHaveText('1');await page.reload();await expect(page.locator('#batch option')).toHaveCount(1);await expect(page.locator('#total')).toHaveText('1');expect(external).toEqual([]);
+});
+
+test('real text and barcode disagreement blocks reconciliation',async({page})=>{
+ const {errors,external}=await boot(page);await upload(page,await fixture(1,code(9)),'R0_PRIVATE_CANARY.pdf');
+ await expect(page.locator('#total')).toHaveText('1');await expect(page.locator('#review')).toHaveText('1');
+ await page.locator('[data-tab=review]').click();await page.locator('#filter').selectOption('all');await page.getByRole('button',{name:'Periksa / edit'}).first().click();
+ await expect(page.locator('#evidence')).toContainText(code(0));await expect(page.locator('#evidence')).toContainText(code(9));await page.locator('#closeEdit').click();
+ await page.locator('[data-tab=scan]').click();await expect(page.locator('#finish')).toBeDisabled();await page.locator('[data-tab=print]').click();await expect(page.locator('#prepare')).toBeDisabled();expect(errors).toEqual([]);expect(external).toEqual([]);
+});
+test('pending print manifest survives reload and cancellation cannot confirm labels',async({page})=>{
+ const {errors,external}=await boot(page);await upload(page,await fixture(2));await expect(page.locator('#review')).toHaveText('0');
+ await page.locator('[data-tab=scan]').click();page.once('dialog',d=>d.accept());await page.locator('#finish').click();await page.locator('#prepare').click();await expect(page.locator('#download')).toHaveAttribute('href',/^blob:/);
+ await page.reload();await expect(page.locator('#jobInfo')).toContainText('2 resi');await expect(page.locator('#download')).toHaveAttribute('href',/^blob:/);await expect(page.locator('#printed')).toHaveText('0');
+ page.once('dialog',d=>d.accept());await page.locator('#cancel').click();await expect(page.locator('#job')).toBeHidden();await expect(page.locator('#printed')).toHaveText('0');await page.reload();await expect(page.locator('#printed')).toHaveText('0');expect(errors).toEqual([]);expect(external).toEqual([]);
+});
+test('isolated HTTPS host serves only packaged assets with JavaScript MIME',async({page,request})=>{
+ test.skip(process.env.R0_STATIC_HTTPS!=='1','HTTPS artifact deployment only');
+ const {errors,external}=await boot(page);expect(await page.evaluate(()=>isSecureContext)).toBe(true);
+ await upload(page,await fixture(1));await expect(page.locator('#review')).toHaveText('0');
+ const resources=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name));
+ const worker=resources.find(x=>/\/assets\/pdf\.worker-[^/]+\.mjs$/.test(x));
+ // Worker fetches may not appear in main document performance entries; resolve from build manifest listing obtained in Node.
+ const {readdir}=await import('node:fs/promises');const asset=(await readdir('dist/assets')).find(x=>/^pdf\.worker-.*\.mjs$/.test(x));expect(asset).toBeTruthy();
+ const response=await request.get('/assets/'+asset);expect(response.ok()).toBe(true);expect(response.headers()['content-type']).toMatch(/javascript/);
+ for(const path of ['/src/app.mjs','/legacy/v1/index.html','/package-lock.json','/tests/browser/r0.spec.mjs'])expect((await request.get(path)).status()).toBe(404);
+ expect(errors).toEqual([]);expect(external).toEqual([]);
 });
