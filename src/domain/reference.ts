@@ -1,7 +1,7 @@
 // R1 executable reference specification. Not wired into the R0 production controller.
 export const GRID=10000;
 export type Rect=readonly [number,number,number,number]; // half-open normalized page coordinates
-export type Region={id:string,page:number,rect:Rect,kind:'unresolved'|'nonlabel'|'component',reason?:string};
+export type Region={id:string,page:number,rect:Rect,kind:'unresolved'|'nonlabel'|'excluded'|'component',reason?:string};
 export type Document={hash:string,pageCount:number,regions:Region[]};
 export type Identity={carrier:string,code:string};
 export type Unit={id:string,identity:Identity,regions:string[],evidence:{kind:'automatic',text:Identity[],decoded:Identity[],complete:boolean}|{kind:'manual',reason:string}};
@@ -42,8 +42,8 @@ export function validateDocument(d:Document){
  for(const r of d.regions){
   requireThat(nonempty(r.id)&&Number.isInteger(r.page)&&r.page>=0&&r.page<d.pageCount,'region reference');
   requireThat(Array.isArray(r.rect)&&r.rect.length===4&&r.rect.every(n=>Number.isInteger(n)&&n>=0&&n<=GRID)&&r.rect[0]<r.rect[2]&&r.rect[1]<r.rect[3],'rectangle');
-  requireThat(['unresolved','nonlabel','component'].includes(r.kind),'region kind');
-  if(r.kind==='nonlabel')requireThat(nonempty(r.reason),'exclusion reason');
+  requireThat(['unresolved','nonlabel','excluded','component'].includes(r.kind),'region kind');
+  if(r.kind==='nonlabel'||r.kind==='excluded')requireThat(nonempty(r.reason),'exclusion reason');
  }
  for(let p=0;p<d.pageCount;p++){
   const rs=d.regions.filter(r=>r.page===p);requireThat(rs.length<=64&&rs.reduce((n,r)=>n+area(r.rect),0)===GRID*GRID,'page coverage');
