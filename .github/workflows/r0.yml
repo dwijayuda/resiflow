@@ -1,12 +1,18 @@
-name: R0 baseline
+name: ResiFlow verification
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
+concurrency:
+  group: resiflow-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.level.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,58 +21,51 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Assert exact candidate checkout
-        run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
-      - name: Core regression tests
-        run: npm test
+          cache: npm
+      - name: Select verification level and assert candidate
+        id: level
+        env:
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          subject="$(git log -1 --format=%s)"
+          mode=fast
+          case "$subject" in
+            *'[integration]'*) mode=integration ;;
+            *'[integration-pdf]'*) mode=integration-pdf ;;
+            *'[acceptance]'*) mode=acceptance ;;
+          esac
+          if [ "$PR_DRAFT" = false ]; then mode=acceptance; fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Verification level: $mode"
+      - run: npm test
       - name: Install exact dependencies
         run: |
           git ls-files --error-unmatch package-lock.json
           npm ci
           git diff --exit-code -- package-lock.json
-      - name: Installed PDF lifecycle regression
-        run: node --test tests/dependency/*.test.mjs
-      - name: Production build
-        run: npm run build
+      - run: node --test tests/dependency/*.test.mjs
+      - run: npm run build
       - name: Package only dist and record artifact digest
+        if: steps.level.outputs.mode != 'fast'
         run: |
           tar -czf resiflow-r0-dist.tar.gz -C dist .
           sha256sum resiflow-r0-dist.tar.gz > resiflow-r0-dist.sha256
           cat resiflow-r0-dist.sha256
           git rev-parse HEAD > candidate-sha.txt
       - uses: actions/upload-artifact@v4
+        if: steps.level.outputs.mode != 'fast'
         with:
           name: r0-static-dist
           path: |
             resiflow-r0-dist.tar.gz
             resiflow-r0-dist.sha256
             candidate-sha.txt
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Browser integration (real dependencies)
-        env:
-          R2_EXPORT_FIXTURE: '1'
-        run: npm run test:browser
-      - name: Independent standard ZIP reader and source hash check
-        run: python3 scripts/check-workspace-interop.py r2-portability.resiflow
-      - uses: actions/upload-artifact@v4
-        with:
-          name: r2-portable-fixture
-          path: r2-portability.resiflow
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: r0-evidence
-          path: |
-            package-lock.json
-            playwright-report/
-            test-results/
-          if-no-files-found: warn
-  artifact-https-smoke:
+  https-workflows:
     needs: verify
+    if: needs.verify.outputs.mode != 'fast'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,10 +74,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
+          cache: npm
       - uses: actions/download-artifact@v4
         with:
           name: r0-static-dist
-      - name: Verify exact-head artifact and extract into clean dist
+      - name: Verify exact-head artifact
         run: |
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           test "$(cat candidate-sha.txt)" = "$(git rev-parse HEAD)"
@@ -88,24 +88,120 @@ jobs:
           tar -xzf resiflow-r0-dist.tar.gz -C dist
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Smoke test unchanged artifact on disposable HTTPS server
+      - name: All non-corpus browser workflows on unchanged HTTPS artifact
         env:
           R0_STATIC_HTTPS: '1'
-        run: npm run test:browser
+          R2_EXPORT_FIXTURE: '1'
+        run: npm run test:browser -- --grep-invert 'R3 synthetic|R3 independently encoded Code128'
+      - run: python3 scripts/check-workspace-interop.py r2-portability.resiflow
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r2-portable-fixture
+          path: r2-portability.resiflow
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r0-https-evidence
+          name: https-workflow-evidence
           path: |
-            candidate-sha.txt
-            resiflow-r0-dist.sha256
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+  https-corpus:
+    needs: verify
+    if: needs.verify.outputs.mode != 'fast'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [a, b]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: r0-static-dist
+      - name: Verify exact-head artifact
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test "$(cat candidate-sha.txt)" = "$(git rev-parse HEAD)"
+          sha256sum -c resiflow-r0-dist.sha256
+          test ! -e dist
+          mkdir dist
+          tar -xzf resiflow-r0-dist.tar.gz -C dist
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Independent synthetic corpus lane
+        env:
+          R0_STATIC_HTTPS: '1'
+          MODE: ${{ needs.verify.outputs.mode }}
+          LANE: ${{ matrix.lane }}
+        run: |
+          if [ "$LANE" = a ]; then
+            pattern='R3 synthetic (thermal|rotated-crop|image-only)'
+            if [ "$MODE" = integration ]; then pattern='R3 synthetic thermal'; fi
+          else
+            pattern='R3 synthetic (two-regions|multipage|disagreement)|R3 independently encoded Code128'
+            if [ "$MODE" = integration ]; then pattern='R3 independently encoded Code128'; fi
+          fi
+          npm run test:browser -- --grep "$pattern"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: https-corpus-${{ matrix.lane }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+  http-smoke:
+    needs: verify
+    if: needs.verify.outputs.mode == 'acceptance'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: r0-static-dist
+      - name: Verify exact-head artifact
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test "$(cat candidate-sha.txt)" = "$(git rev-parse HEAD)"
+          sha256sum -c resiflow-r0-dist.sha256
+          test ! -e dist
+          mkdir dist
+          tar -xzf resiflow-r0-dist.tar.gz -C dist
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Distinct HTTP preview smoke
+        run: npm run test:browser -- --grep 'bad PDF does not commit|R2 fallback portable binary PDF'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: http-smoke-evidence
+          path: |
             playwright-report/
             test-results/
           if-no-files-found: warn
   r2-cross-browser:
-    needs: verify
+    needs: [verify, https-workflows]
+    if: needs.verify.outputs.mode == 'acceptance'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -118,10 +214,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
+          cache: npm
       - uses: actions/download-artifact@v4
         with:
           name: r0-static-dist
-      - name: Verify and extract exact built artifact
+      - name: Verify exact-head artifact
         run: |
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           test "$(cat candidate-sha.txt)" = "$(git rev-parse HEAD)"
@@ -134,7 +231,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: r2-portable-fixture
-      - name: Portable file fallback and profile recovery
+      - name: Portable file fallback and transfer
         env:
           R2_IMPORT_FIXTURE: '1'
           R2_BROWSER_ENGINE: ${{ matrix.engine }}
@@ -148,3 +245,21 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: warn
+  acceptance:
+    needs: [verify, https-workflows, https-corpus, http-smoke, r2-cross-browser]
+    if: always() && needs.verify.outputs.mode == 'acceptance'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every automated acceptance lane
+        env:
+          BUILD: ${{ needs.verify.result }}
+          WORKFLOWS: ${{ needs.https-workflows.result }}
+          CORPUS: ${{ needs.https-corpus.result }}
+          HTTP: ${{ needs.http-smoke.result }}
+          CROSS: ${{ needs.r2-cross-browser.result }}
+        run: |
+          for result in "$BUILD" "$WORKFLOWS" "$CORPUS" "$HTTP" "$CROSS"; do
+            test "$result" = success || exit 1
+          done
+          echo "All automated acceptance lanes passed; manual and owner gates separate."

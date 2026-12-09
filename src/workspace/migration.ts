@@ -83,3 +83,21 @@ export async function migrateCurrentV2():Promise<Bundle>{
   return await fromGroups(data.groups,'v2',JSON.stringify({batches:data.batches}));
  }finally{db.close();}
 }
+
+/** Build an explicitly new review copy of source documents; never transfer operational assertions. */
+export async function reReviewSources(input:Bundle):Promise<Bundle>{
+ await validateBundle(input);
+ const original=input.workspace,copy:Bundle={workspace:freshWorkspace(('Periksa ulang '+original.name).slice(0,150)),blobs:[]};
+ // restoreCopy assigns a fresh ID and records this parent as source provenance.
+ copy.workspace.snapshot.workspaceId=original.snapshot.workspaceId;
+ copy.workspace.legacy=structuredClone(original.legacy);
+ const sources=new Map(original.sources.map(s=>[s.hash,s.name])),blobs=new Map(input.blobs.map(b=>[b.sha256,b.bytes]));
+ for(const prior of original.snapshot.batches){
+  const next=newBatch(crypto.randomUUID());copy.workspace.snapshot.batches.push(next);
+  for(const d of prior.documents){
+   const bytes=blobs.get(d.hash),name=sources.get(d.hash);assert(bytes&&name,'Original source missing');
+   await appendPdf(copy,next.id,name,bytes,d.hash,d.pageCount);
+  }
+ }
+ await validateBundle(copy);return copy;
+}
