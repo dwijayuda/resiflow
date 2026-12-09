@@ -1,6 +1,6 @@
 import {useState,useEffect,useRef} from 'react';
 import {type Batch,type Document,type Command,type Region} from '../domain/reference';
-import {draftOf,replacePageGrid,manualClassification,type DraftRegion} from './classification';
+import {draftOf,replacePageGrid,splitRegion,manualClassification,type DraftRegion} from './classification';
 import {inspectRegion,inspectRegions,REVIEW_LIMITS,type Inspection} from './inspect';
 import CorpusReview from './CorpusReview';
 
@@ -18,6 +18,7 @@ export default function DocumentReview(props:Props){
 }
 function Editor({batch,doc,disabled,load,commit,onDirty}:Props&{doc:Document;onDirty:(dirty:boolean)=>void}){
  const [draft,setDraft]=useState(()=>draftOf(doc,batch.units)),[page,setPage]=useState(0),[rows,setRows]=useState(1),[cols,setCols]=useState(1);
+ const [axis,setAxis]=useState<'x'|'y'>('y'),[cut,setCut]=useState('5000');
  const [regionId,setRegionId]=useState(''),[evidence,setEvidence]=useState<{id:string;result:Inspection}|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [cached,setCached]=useState<Map<string,Inspection>>(new Map()),[progress,setProgress]=useState(''),[dirty,setDirty]=useState(false);
  const running=useRef<AbortController|null>(null);
@@ -71,6 +72,9 @@ function Editor({batch,doc,disabled,load,commit,onDirty}:Props&{doc:Document;onD
  </div>
  <p className="hint">Grid mencakup seluruh halaman. Jika pembagian tidak cocok, biarkan wilayah belum diselesaikan. Perubahan grid mengatur ulang komponen kelompok terkait. Simpan sebelum berpindah dokumen.</p>
  <div className="row"><label>Wilayah <select id="r3-region" disabled={blocked} value={selected?.region.id??''} onChange={e=>setRegionId(e.target.value)}>{regions.map((d,i)=><option key={d.region.id} value={d.region.id}>{i+1} · {d.region.kind} · {d.region.rect.join(',')}</option>)}</select></label><button id="r3-inspect" disabled={blocked||!selected} onClick={()=>void inspect()}>Lihat & cari kandidat</button></div>
+ {selected&&<div className="row"><label>Arah potong <select id="r3-axis" value={axis} disabled={blocked} onChange={e=>setAxis(e.target.value as 'x'|'y')}><option value="x">Vertikal (X)</option><option value="y">Horizontal (Y)</option></select></label><label>Posisi 0–10000 <input id="r3-cut" type="number" min="1" max="9999" value={cut} disabled={blocked} onChange={e=>setCut(e.target.value)}/></label><button id="r3-split" disabled={blocked} onClick={()=>{try{setDraft(splitRegion(doc,draft,selected.region.id,axis,Number(cut)));setDirty(true);setCached(new Map());setEvidence(null);setRegionId('');setMessage('Wilayah dibagi; komponen terkait perlu diperiksa ulang.');}catch(e){setMessage('Gagal: '+String(e));}}}>Potong wilayah terpilih</button></div>}
+ <svg aria-label="Peta wilayah halaman" viewBox="0 0 10000 10000" style={{width:'min(100%,240px)',height:'auto',border:'1px solid currentColor'}}>{regions.map(d=><g key={d.region.id}><rect x={d.region.rect[0]} y={d.region.rect[1]} width={d.region.rect[2]-d.region.rect[0]} height={d.region.rect[3]-d.region.rect[1]} fill={d.region.id===selected?.region.id?'#c7e6dc':'#f5f5f5'} stroke="#333" strokeWidth={45}/><title>{d.region.id} · {d.region.kind}</title></g>)}</svg>
+ <p className="hint">Peta koordinat normalisasi (bukan rasio ukuran fisik halaman). Potongan individual tidak harus berjarak sama; periksa pratinjau setiap wilayah.</p>
  {shown&&<div className="r3-evidence">
  <img id="r3-preview" src={shown.preview} alt="Pratinjau wilayah PDF lokal"/>
  <p id="r3-geometry">Rotasi {shown.rotation}° · {shown.widthMm.toFixed(1)} × {shown.heightMm.toFixed(1)} mm (halaman)</p>
