@@ -1,6 +1,6 @@
 import type {Snapshot,LocalBlob} from '../domain/ports';
 import type {Batch,Command} from '../domain/reference.ts';
-import {verifyHistory} from '../domain/reference';
+import {verifyHistory} from '../domain/reference.ts';
 import {pack,unpack,MAX_ARCHIVE,MAX_ENTRY,MAX_META,MAX_ENTRIES} from './zip.ts';
 export {MAX_ARCHIVE,MAX_ENTRY};
 export type Workspace={snapshot:Snapshot;name:string;sources:{hash:string;name:string}[];legacy:{format:'v1'|'v2';claims:string}|null};
