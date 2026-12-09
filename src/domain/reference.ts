@@ -8,12 +8,13 @@ export type Unit={id:string,identity:Identity,regions:string[],evidence:{kind:'a
 export type Entry={unit:string,identity:Identity,regions:string[]};
 export type Output={region:string,identity:Identity,page:number,contentPreserved:true};
 export type Job={id:string,entries:Entry[],phase:'planned'|'generated'|'confirmed'|'partial'|'cancelled'|'interrupted',artifact?:{hash:string,outputs:Output[]},confirmed:string[]};
-export type Batch={id:string,rev:number,documents:Document[],units:Unit[],found:string[],printed:string[],session:'open'|'closed',jobs:Job[],events:{kind:string,reason?:string}[]};
+export type Batch={id:string,rev:number,documents:Document[],units:Unit[],found:string[],printed:string[],uncertain:string[],session:'open'|'closed',jobs:Job[],events:{kind:string,reason?:string}[]};
 export type Command=
  |{kind:'import',document:Document}
  |{kind:'classify',hash:string,regions:Region[],units:Unit[]}
  |{kind:'observe',unit:string,identity:Identity}
  |{kind:'attest',unit:string,regions:string[],reason:string}
+ |{kind:'recheck',unit:string,regions:string[],result:'all-present'|'all-absent',reason:string}
  |{kind:'close'}
  |{kind:'reopen',reason:string}
  |{kind:'plan',id:string,units:string[]}
@@ -34,7 +35,7 @@ const rid=(d:Document,r:Region)=>JSON.stringify([d.hash,r.id]);
 const active=(b:Batch)=>b.jobs.find(j=>j.phase==='planned'||j.phase==='generated');
 const area=(r:Rect)=>(r[2]-r[0])*(r[3]-r[1]);
 const overlaps=(a:Rect,b:Rect)=>a[0]<b[2]&&b[0]<a[2]&&a[1]<b[3]&&b[1]<a[3];
-export function newBatch(id:string):Batch {requireThat(nonempty(id),'batch id');return {id,rev:0,documents:[],units:[],found:[],printed:[],session:'open',jobs:[],events:[]};}
+export function newBatch(id:string):Batch {requireThat(nonempty(id),'batch id');return {id,rev:0,documents:[],units:[],found:[],printed:[],uncertain:[],session:'open',jobs:[],events:[]};}
 export function validateDocument(d:Document){
  requireThat(hash(d.hash)&&Number.isInteger(d.pageCount)&&d.pageCount>=1&&d.pageCount<=500,'document identity/count');
  requireThat(Array.isArray(d.regions)&&d.regions.length<=d.pageCount*64&&unique(d.regions.map(r=>r.id)),'region count/id');
@@ -58,7 +59,7 @@ function evidenceOK(u:Unit){
  const t=new Set(e.text.map(key)),d=new Set(e.decoded.map(key));
  return t.size===1&&d.size===1&&t.has(key(u.identity))&&d.has(key(u.identity));
 }
-function resolved(b:Batch){return b.documents.every(d=>d.regions.every(r=>r.kind!=='unresolved'))&&unique(b.units.map(u=>key(u.identity)));}
+function resolved(b:Batch){return b.uncertain.length===0&&b.documents.every(d=>d.regions.every(r=>r.kind!=='unresolved'))&&unique(b.units.map(u=>key(u.identity)));}
 export function missing(b:Batch):string[]{
  if(b.session!=='closed'||!resolved(b))return [];
  return b.units.filter(u=>!b.found.includes(u.id)&&!b.printed.includes(u.id)).map(u=>u.id);
@@ -79,6 +80,7 @@ export function validate(b:Batch){
  requireThat(unique(b.units.map(u=>u.id))&&b.units.every(u=>nonempty(u.id)&&u.regions.length>0&&evidenceOK(u)),'unit identity/evidence');
  requireThat(equal(components,b.units.flatMap(u=>u.regions)),'component ownership');
  requireThat(unique(b.found)&&unique(b.printed)&&[...b.found,...b.printed].every(id=>b.units.some(u=>u.id===id)),'observation reference');
+ requireThat(unique(b.uncertain)&&b.uncertain.every(id=>b.units.some(u=>u.id===id)&&!b.printed.includes(id)&&!b.found.includes(id)),'uncertain reference');
  if(b.session==='closed')requireThat(resolved(b),'unresolved session');
  requireThat(unique(b.jobs.map(j=>j.id))&&b.jobs.filter(j=>['planned','generated'].includes(j.phase)).length<=1,'job identity/active');
  for(const j of b.jobs){
@@ -103,7 +105,7 @@ export function transition(input:Batch,envelope:Envelope):Result{
  const job=(id:string)=>{const j=active(b);requireThat(j&&j.id===id,'wrong active job');return j;};
  const editable=()=>requireThat(b.session==='open'&&!active(b),'session not editable');
  const reason=(s:string)=>requireThat(nonempty(s),'reason required');
- const observe=(id:string)=>{if(b.found.includes(id))return false;b.found.push(id);return true;};
+ const observe=(id:string)=>{requireThat(!b.uncertain.includes(id),'physical recheck required');if(b.found.includes(id))return false;b.found.push(id);return true;};
  let changed=true;
  switch(c.kind){
  case 'import':{
@@ -130,6 +132,10 @@ export function transition(input:Batch,envelope:Envelope):Result{
  case 'attest':{
   editable();reason(c.reason);const u=unit(c.unit);requireThat(equal(u.regions,c.regions)&&b.units.filter(x=>key(x.identity)===key(u.identity)).length===1,'incomplete or ambiguous attestation');changed=observe(u.id);break;
  }
+ case 'recheck':{
+  editable();reason(c.reason);const u=unit(c.unit);requireThat(b.uncertain.includes(u.id)&&equal(u.regions,c.regions)&&['all-present','all-absent'].includes(c.result)&&b.units.filter(x=>key(x.identity)===key(u.identity)).length===1,'invalid recheck');
+  b.uncertain=b.uncertain.filter(id=>id!==u.id);if(c.result==='all-present')b.found.push(u.id);break;
+ }
  case 'close':editable();requireThat(resolved(b)&&b.units.length>0,'unresolved or empty session');b.session='closed';break;
  case 'reopen':requireThat(b.session==='closed'&&!active(b),'active job or open session');reason(c.reason);b.session='open';break;
  case 'plan':{
@@ -141,9 +147,9 @@ export function transition(input:Batch,envelope:Envelope):Result{
  }
  case 'confirm':{
   const j=job(c.id);reason(c.reason);requireThat(j.phase==='generated'&&c.units.length>0&&unique(c.units)&&c.units.every(id=>j.entries.some(e=>e.unit===id)),'invalid confirmation');
-  j.confirmed=[...c.units];j.phase=c.units.length===j.entries.length?'confirmed':'partial';b.printed.push(...c.units);break;
+  j.confirmed=[...c.units];j.phase=c.units.length===j.entries.length?'confirmed':'partial';b.printed.push(...c.units);if(j.phase==='partial'){b.uncertain.push(...j.entries.filter(e=>!c.units.includes(e.unit)).map(e=>e.unit));b.session='open';}break;
  }
- case 'cancel':case 'interrupt':{const j=job(c.id);reason(c.reason);j.phase=c.kind==='cancel'?'cancelled':'interrupted';break;}
+ case 'cancel':case 'interrupt':{const j=job(c.id);reason(c.reason);if(j.phase==='generated'){b.uncertain.push(...j.entries.map(e=>e.unit));b.session='open';}j.phase=c.kind==='cancel'?'cancelled':'interrupted';break;}
  default:throw Error('unknown command');
  }
  if(!changed)return {kind:'duplicate',next:structuredClone(input)};
