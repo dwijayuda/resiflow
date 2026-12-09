@@ -69,3 +69,19 @@ export function manualClassification(doc:Document,draft:DraftRegion[]):Extract<C
  validateDocument({...doc,regions});
  return {kind:'classify',hash:doc.hash,regions,units:[...groups.values()]};
 }
+
+// Split a selected rectangular region at an absolute displayed-page coordinate.
+// T-junctions are allowed, so labels do not have to occupy an equal grid.
+export function splitRegion(doc:Document,draft:DraftRegion[],id:string,axis:'x'|'y',cut:number):DraftRegion[]{
+ const selected=draft.find(d=>d.region.id===id);requireThat(selected,'Wilayah tidak ditemukan');
+ requireThat(axis==='x'||axis==='y','Sumbu tidak valid');
+ const r=selected.region,at=axis==='x'?0:1;
+ requireThat(Number.isInteger(cut)&&cut>r.rect[at]&&cut<r.rect[at+2],'Potongan harus di dalam wilayah');
+ requireThat(draft.filter(d=>d.region.page===r.page).length<64,'Maksimal 64 wilayah per halaman');
+ const left=[...r.rect] as [number,number,number,number],right=[...r.rect] as [number,number,number,number];left[at+2]=cut;right[at]=cut;
+ const used=new Set(draft.map(d=>d.region.id));let seq=0;
+ function fresh(rect:Rect):DraftRegion{let next:string;do{next='p'+r.page+'-s'+seq++;}while(used.has(next));used.add(next);return {region:{id:next,page:r.page,rect,kind:'unresolved'},carrier:'spx',code:'',group:next,reason:''};}
+ const result=draft.flatMap(d=>d.region.id===id?[fresh(left),fresh(right)]:selected.region.kind==='component'&&d.region.kind==='component'&&d.group===selected.group?[{...d,region:{id:d.region.id,page:d.region.page,rect:d.region.rect,kind:'unresolved' as const},code:'',reason:'',group:d.region.id}]:[d]);
+ validateDocument({...doc,regions:result.map(d=>d.region)});
+ return result;
+}
