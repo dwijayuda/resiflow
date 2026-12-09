@@ -21,7 +21,9 @@ export type Command=
  |{kind:'generate',id:string,hash:string,outputs:Output[]}
  |{kind:'confirm',id:string,units:string[],reason:string}
  |{kind:'interrupt',id:string,reason:string}
- |{kind:'cancel',id:string,reason:string};
+ |{kind:'cancel',id:string,reason:string}
+ |{kind:'offer',id:string}
+ |{kind:'undo-confirm',id:string,unit:string,reason:string};
 export type Envelope={batch:string,expectedRev:number,command:Command};
 export type Result={kind:'applied'|'duplicate',next:Batch};
 function requireThat(x:unknown,message:string):asserts x {if(!x)throw Error(message);}
@@ -97,8 +99,19 @@ export function validate(b:Batch){
    for(const e of j.entries)requireThat(missing(b).includes(e.unit),'stale manifest');
   }
  }
- // History is append-only; printed status is derived from actual confirmation records.
- requireThat(equal(b.printed,[...new Set(b.jobs.flatMap(j=>j.confirmed))]),'printed provenance');
+ // Preserve original confirmations. Current printed status derives from the chronological ledger.
+ const records=new Map(b.jobs.map(j=>[j.id,j])),effective=new Map<string,string>(),confirmedJobs=new Set<string>(),offers=new Set<string>();
+ for(const {command:c} of b.events){
+  if(c.kind==='confirm'){
+   const j=records.get(c.id);requireThat(j&&!confirmedJobs.has(c.id)&&equal(j.confirmed,c.units)&&c.units.every(id=>!effective.has(id)),'printed provenance');
+   confirmedJobs.add(c.id);for(const id of c.units)effective.set(id,c.id);
+  }else if(c.kind==='undo-confirm'){
+   requireThat(effective.get(c.unit)===c.id&&nonempty(c.reason),'undo provenance');effective.delete(c.unit);
+  }else if(c.kind==='offer'){
+   requireThat(records.get(c.id)?.artifact&&!offers.has(c.id),'download offer provenance');offers.add(c.id);
+  }
+ }
+ requireThat(b.jobs.every(j=>!j.confirmed.length||confirmedJobs.has(j.id))&&equal(b.printed,[...effective.keys()]),'printed provenance');
 }
 export function transition(input:Batch,envelope:Envelope):Result{
  validate(input);requireThat(envelope.batch===input.id&&envelope.expectedRev===input.rev,'stale or cross-batch');
@@ -146,6 +159,17 @@ export function transition(input:Batch,envelope:Envelope):Result{
  }
  case 'generate':{
   const j=job(c.id);requireThat(j.phase==='planned'&&hash(c.hash),'generation phase/hash');checkOutputs(j.entries,c.outputs);j.artifact={hash:c.hash,outputs:structuredClone(c.outputs)};j.phase='generated';break;
+ }
+ case 'offer':{
+  const j=job(c.id);requireThat(j.phase==='generated'&&j.artifact&&!b.events.some(e=>e.command.kind==='offer'&&e.command.id===c.id),'download already offered or unavailable');break;
+ }
+ case 'undo-confirm':{
+  reason(c.reason);unit(c.unit);requireThat(!active(b)&&b.printed.includes(c.unit),'active job or no current confirmation');
+  const latest=[...b.jobs].reverse().find(j=>j.confirmed.includes(c.unit));
+  requireThat(latest?.id===c.id,'not the current confirmation');
+  // A correction is not physical absence: retain historical evidence and require recheck.
+  b.printed=b.printed.filter(id=>id!==c.unit);b.found=b.found.filter(id=>id!==c.unit);
+  b.uncertain.push(c.unit);b.session='open';break;
  }
  case 'confirm':{
   const j=job(c.id);reason(c.reason);requireThat(j.phase==='generated'&&c.units.length>0&&unique(c.units)&&c.units.every(id=>j.entries.some(e=>e.unit===id)),'invalid confirmation');
