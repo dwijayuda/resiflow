@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ResiFlow | Thermal 100 x 150</title>
+<style>
+:root{--bg:#f4f2ed;--paper:#fff;--ink:#192c28;--muted:#62716c;--brand:#164b3d;--gold:#b38a4c;--line:#e1e5df;--ok:#216849;--warn:#945a12;--bad:#a52a35;--radius:18px;--shadow:0 8px 28px #172b2210}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,select{font:inherit}button,a{touch-action:manipulation}button{cursor:pointer;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:10px 15px;font-weight:650;min-height:44px}button:hover:not(:disabled){border-color:var(--brand);filter:brightness(.97)}button:disabled{opacity:.42;cursor:not-allowed}button.primary{background:var(--brand);color:white;border-color:var(--brand)}button.danger{color:var(--bad)}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}header{background:#102f27;color:#fff;padding:24px max(18px,calc((100% - 1100px)/2));border-bottom:4px solid var(--gold)}.brand{display:flex;align-items:center;gap:12px}.logo{width:46px;height:46px;display:grid;place-items:center;border:1px solid #d6bb83;border-radius:12px;color:#ecd39e;font-size:21px;font-weight:800}.brand h1{font-size:26px;margin:0;letter-spacing:-1px}.brand p{margin:0;color:#d0ded7;font-size:13px}.topline{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.tag{font-size:11px;letter-spacing:1.1px;color:#edd5a1;border:1px solid #7b8e76;padding:5px 10px;border-radius:20px}main{max-width:1136px;margin:auto;padding:22px 18px 48px}.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px}h2,h3,p{margin-top:0}h2{font-size:clamp(24px,4vw,34px);letter-spacing:-1px;margin-bottom:4px}h3{font-size:17px;margin-bottom:6px}.muted,small{color:var(--muted)}.muted{margin-bottom:0}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.stat,.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}.stat{padding:15px}.stat span{font-size:12px;color:var(--muted);display:block}.stat strong{font-size:34px;line-height:1.2;display:block;font-variant-numeric:tabular-nums;margin:6px 0}.stat.ok strong{color:var(--ok)}.stat.warn strong{color:var(--warn)}.stat.bad strong{color:var(--bad)}.panel{padding:19px;margin-bottom:15px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:15px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}.step{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--brand);font-weight:750;margin-bottom:7px}.field{display:block;width:100%;border:1px solid #c9d2ca;border-radius:10px;background:white;color:var(--ink);padding:12px;min-height:46px}label{font-size:13px;font-weight:650;display:block;margin:10px 0 6px}.hint{font-size:12px;color:var(--muted);margin:8px 0 0}.notice{background:#f5f0e5;border-left:3px solid var(--gold);padding:11px 13px;border-radius:7px;margin:12px 0;font-size:13px}.notice.error{background:#fff0f0;border-color:var(--bad)}.notice.success{background:#edf7f0;border-color:var(--ok)}.source{overflow-wrap:anywhere;margin:10px 0 0}.checks{display:flex;align-items:flex-start;gap:9px;font-size:14px;font-weight:500;margin:12px 0}.checks input{width:19px;height:19px;flex:none;accent-color:var(--brand);margin:2px 0}.tablewrap{overflow:auto;margin:12px -3px 0}table{border-collapse:collapse;width:100%;min-width:650px;text-align:left;font-size:14px}th{font-size:12px;color:var(--muted);font-weight:600;background:#f6f7f4}td,th{padding:11px 9px;border-bottom:1px solid var(--line);vertical-align:middle}td code{font:650 13px ui-monospace,monospace;overflow-wrap:anywhere}.pill{display:inline-block;border-radius:20px;background:#f9edda;color:var(--warn);padding:4px 10px;font-size:12px;white-space:nowrap}.pill.old{background:#e6f4eb;color:var(--ok)}.pill.printed{background:#e5edf5;color:#2f5374}.pill.issue{background:#fbe9e9;color:var(--bad)}.mini{font-size:12px;min-height:36px;padding:6px 9px}td .row{gap:5px;flex-wrap:nowrap}.toolbar{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.toolbar input{flex:1;min-width:170px}.toolbar select{width:auto;max-width:100%}.history{padding:0;list-style:none;margin:12px 0 0}.history li{padding:8px 0;border-top:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}.history time{color:var(--muted);font-size:11px;display:block}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:20px}.meter{height:7px;background:#e8ece5;border-radius:20px;overflow:hidden;margin-top:12px}.meter div{height:100%;background:var(--brand);transition:width .2s}.camera{margin-top:12px;background:#142721;padding:8px;border-radius:12px}.camera video{width:100%;max-height:280px;display:block;border-radius:8px}.camera button{margin-top:7px}.printbox{border-top:3px solid var(--gold)}.printbox .primary{flex:1}.printbox .row{margin-top:12px}.empty{color:var(--muted);padding:20px;text-align:center}.pending{padding:12px;background:#edf2ed;border-radius:10px;margin-top:12px}.pending p{margin-bottom:8px}dialog{border:1px solid var(--line);border-radius:17px;padding:22px;width:min(520px,calc(100% - 24px));color:var(--ink);box-shadow:0 15px 70px #0004}dialog::backdrop{background:#0a211ca0}.dialog-actions{justify-content:flex-end;margin-top:18px}[hidden]{display:none!important}#busy{position:fixed;inset:auto 16px 16px;background:#102f27;color:white;padding:12px 18px;border-radius:12px;box-shadow:0 6px 30px #0004;z-index:5;max-width:calc(100% - 32px)}@media(max-width:700px){.columns{grid-template-columns:1fr;gap:0}.stats{grid-template-columns:repeat(2,1fr);gap:8px}.stat{padding:12px}.stat strong{font-size:29px}.panel{padding:15px}.toolbar select{flex:1}.hero{align-items:flex-start}.hero button{min-height:40px}.printbox .row button{flex:1 1 140px}header{padding:18px}.tag{display:none}main{padding:15px 12px 32px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.scan-main{border:1px solid #b9c9be;border-top:4px solid var(--brand)}.scan-main h3{font-size:24px;letter-spacing:-.6px}.scan-main .step{color:var(--gold)}.scan-actions{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}.scan-actions button{flex:1;min-height:52px}.scan-actions .primary{flex:2}.scan-preview{position:relative;background:#102f27;border-radius:14px;min-height:190px;overflow:hidden;display:grid;place-items:center;color:white}.scan-preview svg{width:190px;max-width:70%;height:110px}.scan-preview p{font-size:12px;text-align:center;color:#c3d7cb;margin:0 0 14px}.scan-preview .camera{width:100%;padding:0;margin:0;border-radius:0}.scan-preview video{width:100%;max-height:400px;object-fit:contain;border-radius:0}.live-frame{position:absolute;inset:15% 10% 23%;border:2px solid #bbdfb4;border-radius:14px;pointer-events:none}.live-frame:after{content:'';position:absolute;left:4%;right:4%;top:50%;height:2px;background:#e96c66;box-shadow:0 0 8px #e96c66}.camera #stopCamera{display:block;margin:8px auto;color:var(--ink)}.scan-main .field{font-size:16px}.jump{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 15px}.jump a{display:inline-block;padding:8px 13px;border:1px solid var(--line);border-radius:30px;background:white;color:var(--brand);text-decoration:none;font-size:13px;font-weight:650}.panel{scroll-margin-top:12px}@media(max-width:700px){.scan-preview{min-height:170px}.scan-main h3{font-size:21px}.scan-actions .primary{flex:1 1 100%}.scan-actions button{flex:1 1 100%}}
+
+.album-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}.album-tabs button{text-align:left;padding:14px;border-radius:12px}.album-tabs button[aria-pressed="true"]{border:2px solid var(--brand);background:#e9f2ec;color:var(--brand)}.album-tabs strong{display:block;font-size:26px}.scan-lists.album{display:block}.scan-lists.album [hidden]{display:none!important}.album-actions{margin-top:12px;display:grid;gap:8px}.album-actions button{width:100%}.scan-list li{flex-wrap:wrap}.album-actions .hint{margin:0}
+</style>
+<style>.scan-lists{display:grid;grid-template-columns:1fr 1fr;gap:12px}.scan-list{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.scan-list.done{border-top:3px solid var(--ok)}.scan-list.todo{border-top:3px solid var(--gold)}.scan-list h3{margin:0;font-size:16px}.scan-list strong{font-size:23px;font-variant-numeric:tabular-nums}.scan-list ul{list-style:none;padding:0;margin:8px 0 0;max-height:340px;overflow:auto}.scan-list li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:9px 0;flex-wrap:wrap}.scan-list li code{font:650 13px ui-monospace,monospace;overflow-wrap:anywhere;display:block}.scan-list li .grow{min-width:120px}.scan-list li small{display:block}.scan-list .empty{padding:12px 2px;text-align:left}.scan-list .mini{min-height:40px}.scan-list.done strong{color:var(--ok)}.scan-list.todo strong{color:var(--warn)}@media(max-width:700px){.scan-lists{grid-template-columns:1fr}}</style><style>.file-action{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid var(--brand);border-radius:10px;padding:10px 15px;min-height:48px;font-weight:700;background:var(--brand);color:#fff}.file-action[aria-disabled="true"]{opacity:.45;pointer-events:none}.printbox .pending .row>*{flex:1 1 170px}.album-actions .primary{min-height:55px}#printMessage{overflow-wrap:anywhere}</style>
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}#msgbox{display:block}.scan-preview video{display:block}.scan-preview video[hidden],.scan-preview .live-frame[hidden]{display:none}.li-actions{display:flex;gap:6px}</style>
+<style>.guide summary{cursor:pointer;font-weight:750;font-size:17px;min-height:44px;display:flex;align-items:center}.guide ol{padding-left:22px;margin:8px 0}.guide li{margin:8px 0}.guide h4{margin:16px 0 4px;font-size:14px}.guide ul{padding-left:20px;margin:4px 0}.guide .row{margin-top:12px}</style>
+<style>.album-tabs{display:none}.scan-lists.album{display:grid;grid-template-columns:1fr 1fr;gap:12px}.scan-lists.album .scan-list{display:block!important}.scan-lists.album .scan-list ul{max-height:420px}@media(max-width:700px){.scan-lists.album{grid-template-columns:1fr}.scan-lists.album .scan-list ul{max-height:240px}}@keyframes flashin{0%{background:#c9ecd3}100%{background:transparent}}.scan-list li.flash{animation:flashin 2.5s ease-out}</style>
+</head>
+<body>
+<header><div class="topline"><div class="brand"><div class="logo" aria-hidden="true">RF</div><div><h1>ResiFlow</h1><p>Penyimpanan lokal permanen &middot; Thermal 100 × 150 mm</p></div></div><span class="tag">UMKM / SHIPPING DESK</span></div></header>
+<main>
+<div class="hero"><div><h2>Cek resi fisik &amp; cetak sisanya</h2><p class="muted">Upload PDF Shopee, scan label yang masih ada di meja packing, lalu cetak sisanya. Status resi tersimpan di browser, jadi tidak hilang saat halaman ditutup.</p></div></div>
+<div class="stats"><div class="stat"><span>Total resi</span><strong id="total">0</strong><small>Semua batch tersimpan</small></div><div class="stat ok"><span>Sudah dicetak</span><strong id="old">0</strong><small>Discan atau cetak dikonfirmasi</small></div><div class="stat warn"><span>Belum dicetak</span><strong id="new">0</strong><small>Belum ditemukan secara fisik</small></div><div class="stat bad"><span>Perlu diperiksa</span><strong id="issues">0</strong><small>Nomor resi tidak terbaca</small></div></div>
+<nav class="jump"><a href="#panduan">Panduan</a><a href="#pindai">Scan resi</a><a href="#impor">Upload PDF</a><a href="#hasilscan">Album resi</a><a href="#cetak">Cetak sisa</a><a href="#cadangan">Cadangan</a></nav>
+<section class="panel guide" id="panduan"><details><summary>Panduan penggunaan</summary><div id="guideBody"></div><div class="row"><button id="copyGuide" class="mini">Salin panduan</button><small id="copyInfo" class="muted" role="status"></small></div></details></section>
+<div class="columns">
+<section class="panel scan-main" id="pindai"><div class="step">02 / Pindai barcode</div><h3>Scan label fisik yang masih ada</h3><p class="muted">Pakai scanner USB (klik kolom lalu tembak) atau kamera HP. Label yang hilang tidak perlu ditandai.</p>
+<div class="scan-preview"><p id="ph" style="padding:34px 14px 0">Kamera belum aktif. Scanner USB tetap bisa dipakai lewat kolom di bawah.</p><video id="video" playsinline muted hidden></video><div class="live-frame" id="frame" hidden></div></div>
+<div class="scan-actions"><button id="cameraBtn" class="primary">Aktifkan kamera</button></div>
+<form id="scanForm" class="row"><input id="scan" class="field grow" placeholder="Scan atau ketik nomor resi, lalu Enter" autocomplete="off" spellcheck="false"><button id="scanBtn" class="primary">Cek resi</button></form>
+<p id="message" class="notice" hidden></p></section>
+<section class="panel" id="impor"><div class="step">01 / Impor</div><h3>Masukkan PDF gabungan</h3><p class="muted">Nomor dibaca dari teks halaman, dan dari gambar barcode kalau teks tidak ada. Resi yang sudah tersimpan tidak dimasukkan dua kali.</p><input class="field" id="file" type="file" accept="application/pdf,.pdf" multiple><div class="row" style="margin-top:10px"><button id="import" class="primary">Impor PDF</button></div><p id="prog" class="hint"></p><div class="notice">Satu resi = satu label. Label yang daftar produknya melebar ke 2 halaman atau lebih otomatis digabung dan dicetak lengkap.</div></section>
+</div>
+<section class="panel" id="hasilscan"><div class="step">Album resi</div><h3>Album resi</h3><p class="muted">Barcode yang cocok langsung pindah dari Belum Dicetak ke Sudah Dicetak.</p>
+<div class="album-tabs" role="group" aria-label="Pilih album"><button id="albumTodo" aria-pressed="true">Belum Dicetak<strong id="todoCount">0</strong></button><button id="albumDone" aria-pressed="false">Sudah Dicetak<strong id="doneCount">0</strong></button></div>
+<div class="scan-lists album"><div class="scan-list todo" id="todoAlbum"><h3>Belum Dicetak (<span id="todoN">0</span>)</h3><small>Resi yang belum discan. Tidak perlu discan jika mau dicetak.</small><div class="row"><button id="printTodo" class="primary mini">Cetak semua yang belum dicetak</button></div><ul id="todoList"></ul></div><div class="scan-list done" id="doneAlbum"><h3>Sudah Dicetak (<span id="doneN">0</span>)</h3><small>Hasil scan, yang terbaru di atas</small><ul id="doneList"></ul></div></div></section>
+<section class="panel printbox" id="cetak"><div class="step">04 / Cetak thermal</div><h3>Cetak sisa resi &middot; 100 × 150 mm</h3><p class="muted" id="printSummary"></p><p class="hint">Isi dan barcode asli Shopee dipertahankan. Atur kertas 100 × 150 mm, skala 100%, portrait, margin 0.</p><div class="row"><button id="print" class="primary">Cetak sisa sekarang</button></div>
+<div id="pending" class="pending" hidden><p id="pendingText"></p><div class="row"><a id="downloadPrint" class="file-action primary" download="resi-sisa.pdf">Unduh PDF 100 × 150</a><button id="printNow" class="primary">Cetak langsung</button><button id="openPrint">Buka PDF / cetak</button></div><div class="row"><button id="confirmPrint">Konfirmasi berhasil cetak</button><button id="cancelPrint">Batalkan hasil</button></div></div></section>
+<section class="panel" id="cadangan"><div class="step">Cadangan</div><h3>Ekspor &amp; impor data</h3><p class="muted">Simpan cadangan berkala. File cadangan berisi PDF resi lengkap, jadi simpan dengan hati-hati.</p><div class="row"><button id="exp" class="mini">Ekspor cadangan</button><button id="impBtn" class="mini">Impor cadangan</button><input id="impFile" type="file" accept="application/json,.json" hidden><button id="clear" class="mini danger">Hapus semua data</button></div></section>
+<section class="panel"><div class="row"><h3 class="grow" style="margin:0">Riwayat aktivitas</h3></div><ul id="history" class="history"></ul></section>
+<p class="foot">ResiFlow &middot; Penyimpanan lokal di browser ini. Bukan aplikasi resmi Shopee.</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let lastCode=null,items=[],files=new Map(),tab=0,seq=0,pend=[],pendUrl=null,armed=false;
+try{pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"}catch(e){}
+/* penyimpanan */
+let dbp;
+try{dbp=new Promise((res,rej)=>{const r=indexedDB.open("resi-app",1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore("files",{keyPath:"id"});d.createObjectStore("resi",{keyPath:"code"})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){dbp=Promise.reject(e)}
+function idb(st,mode,fn){return dbp.then(d=>new Promise((res,rej)=>{const t=d.transaction(st,mode),q=fn(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})).catch(()=>null)}
+const saveItem=x=>idb("resi","readwrite",s=>s.put(x)),saveFile=f=>idb("files","readwrite",s=>s.put(f));
+async function load(){const a=await idb("resi","readonly",s=>s.getAll()),f=await idb("files","readonly",s=>s.getAll());(f||[]).forEach(x=>files.set(x.id,x));items=(a||[]).sort((x,y)=>x.seq-y.seq);seq=items.reduce((m,x)=>Math.max(m,x.seq),0);render()}
+/* pesan dan riwayat */
+let mt;
+function msg(type,t){const m=$("message");m.hidden=false;m.textContent=t;m.style.borderLeftColor=type==="ok"?"var(--ok)":type==="bad"?"var(--bad)":"var(--gold)";clearTimeout(mt);mt=setTimeout(()=>m.hidden=true,5000);log(t)}
+function log(t){const li=document.createElement("li");li.textContent=new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" · "+t;const h=$("history");h.prepend(li);while(h.children.length>30)h.lastChild.remove()}
+function beep(ok){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=ok?880:220;o.connect(c.destination);o.start();setTimeout(()=>{o.stop();c.close()},ok?90:260)}catch(e){}}
+/* baca PDF */
+const clean=s=>String(s).toUpperCase().replace(/[^A-Z0-9]/g,"");
+function tokens(text){const s=new Set(),u=text.toUpperCase();u.split(/[^A-Z0-9]+/).forEach(w=>{if(w.length>=8&&w.length<=30&&/\d/.test(w))s.add(w)});(u.replace(/\s+/g,"").match(/SPX[A-Z]{0,3}\d{8,}/g)||[]).forEach(w=>s.add(w));return[...s].slice(0,40)}
+function findResi(text){const t=String(text).toUpperCase().replace(/\s+/g," ");let m=t.match(/SPX[A-Z]{0,3}\d{8,}[A-Z]?(?![A-Z0-9])/);if(m)return m[0];m=t.replace(/\s+/g,"").match(/SPX[A-Z]{0,3}\d{8,}[A-Z]?/);if(m)return m[0];m=t.match(/NO\.?\s*RESI\s*[:\-]?\s*([A-Z0-9]{8,})/);if(m)return m[1];m=t.match(/\b[A-Z]{2,5}\d{9,15}[A-Z]?\b/);return m?m[0]:null}
+async function bcCanvas(cv){
+  if("BarcodeDetector" in window){try{const r=await new BarcodeDetector().detect(cv),v=r.map(x=>clean(x.rawValue)).filter(Boolean);if(v.length)return v}catch(e){}}
+  try{const rd=new ZXing.MultiFormatReader(),h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);rd.setHints(h);const bm=new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)));const t=clean(rd.decode(bm).getText());return t?[t]:[]}catch(e){return[]}
+}
+async function pageBarcodes(pg){const vp=pg.getViewport({scale:2}),cv=document.createElement("canvas");cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;return bcCanvas(cv)}
+async function readPdf(file){
+  if(typeof pdfjsLib==="undefined")throw new Error("Library PDF belum termuat. Cek koneksi internet lalu muat ulang halaman.");
+  const buf=await file.arrayBuffer(),id=Date.now()+"-"+Math.random().toString(36).slice(2,6),rec={id,name:file.name,bytes:buf};
+  files.set(id,rec);
+  const doc=await pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0))}).promise;let a=0,d=0,n=0,c=0;const mine=new Map(),dupSeen=new Set();
+  for(let p=1;p<=doc.numPages;p++){
+    $("prog").textContent=file.name+": halaman "+p+"/"+doc.numPages;
+    const pg=await doc.getPage(p),tc=await pg.getTextContent();const text=tc.items.map(i=>i.str).join(" ");let code=findResi(text),alts=tokens(text);
+    if(!code){const v=await pageBarcodes(pg);if(v.length){code=v[0];alts=[...new Set([...v,...alts])]}}
+    if(!code){code="HAL-"+id+"-"+p;n++}
+    if(mine.has(code)){const it=mine.get(code);it.pages.push(p-1);saveItem(it);c++;continue}
+    if(items.some(x=>x.code===code)){if(!dupSeen.has(code)){dupSeen.add(code);d++}continue}
+    if(!code.startsWith("HAL-"))alts=[...new Set([code,...alts])];
+    const it={code,alts,fileId:id,page:p-1,pages:[p-1],status:0,seq:++seq,ts:Date.now()};
+    items.push(it);mine.set(code,it);saveItem(it);a++;
+  }
+  if(a){saveFile(rec)}else{files.delete(id)}
+  return{a,d,n,c};
+}
+$("import").onclick=async()=>{
+  const fl=[...$("file").files];if(!fl.length){msg("bad","Pilih file PDF dulu.");return}
+  let a=0,d=0,n=0,c=0;
+  for(const f of fl){try{const r=await readPdf(f);a+=r.a;d+=r.d;n+=r.n;c+=r.c}catch(e){msg("bad","Gagal membaca "+f.name+(e&&e.message?": "+e.message:""))}}
+  $("file").value="";$("prog").textContent="";tab=0;
+  msg(a?"ok":"info",a+" resi baru masuk"+(d?", "+d+" sudah ada":"")+(c?", "+c+" halaman lanjutan digabung":"")+(n?", "+n+" nomor tidak terbaca":""));render();
+};
+/* scan */
+function findItem(raw){
+  const n=clean(raw);if(n.length<6)return null;
+  const e=items.find(x=>x.code===n);if(e)return e;
+  const c=items.filter(x=>(x.alts||[]).includes(n));if(c.length===1)return c[0];
+  return items.find(x=>n.length>=8&&!x.code.startsWith("HAL-")&&(n.includes(x.code)||x.code.includes(n)))||null;
+}
+function handleScan(raw){
+  const n=clean(raw);if(n.length<6)return;
+  const hit=findItem(n);
+  if(!hit){beep(false);msg("bad","Tidak ditemukan di daftar: "+n);return}
+  if(hit.status===1){beep(false);msg("info","Sudah discan sebelumnya: "+hit.code);return}
+  hit.status=1;hit.ts=Date.now();lastCode=hit.code;saveItem(hit);beep(true);render();msg("ok","Masuk Sudah Dicetak: "+(hit.code.startsWith("HAL-")?n:hit.code)+" · sisa belum dicetak: "+items.filter(x=>x.status===0).length);
+}
+$("scanForm").onsubmit=e=>{e.preventDefault();handleScan($("scan").value);$("scan").value="";$("scan").focus()};
+/* kamera */
+let camOn=false,stream=null,zr=null,lc="",lt=0;
+function camHit(vals){vals=[].concat(vals);const t=Date.now(),k=vals.join("|");if(k===lc&&t-lt<2500)return;lc=k;lt=t;handleScan(vals.find(v=>findItem(v))||vals[0])}
+async function startCam(){
+  const v=$("video");v.hidden=false;$("frame").hidden=false;$("ph").hidden=true;
+  try{
+    camOn=true;
+    if("BarcodeDetector" in window){stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});v.srcObject=stream;await v.play();const det=new BarcodeDetector();(async function loop(){if(!camOn)return;try{const r=await det.detect(v);if(r.length)camHit(r.map(x=>x.rawValue))}catch(e){}setTimeout(loop,200)})()}
+    else{zr=new ZXing.BrowserMultiFormatReader();zr.decodeFromConstraints({video:{facingMode:"environment"}},"video",r=>{if(r)camHit(r.getText())})}
+    $("cameraBtn").textContent="Matikan kamera";
+  }catch(e){stopCam();msg("bad","Kamera tidak bisa dibuka. Pakai alamat HTTPS dan izinkan akses kamera, atau pakai scanner USB.")}
+}
+function stopCam(){camOn=false;$("video").hidden=true;$("frame").hidden=true;$("ph").hidden=false;$("cameraBtn").textContent="Aktifkan kamera";if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(zr){try{zr.reset()}catch(e){}zr=null}}
+$("cameraBtn").onclick=()=>camOn?stopCam():startCam();
+/* tampilan */
+function fill(ul,L,done){
+  ul.textContent="";
+  if(!L.length){const li=document.createElement("li");li.className="empty muted";li.textContent=done?"Belum ada resi yang discan.":"Tidak ada resi yang belum dicetak.";ul.appendChild(li);return}
+  L.forEach(it=>{
+    const li=document.createElement("li"),g=document.createElement("div");g.className="grow";if(it.code===lastCode&&done)li.className="flash";
+    const c=document.createElement("code"),s=document.createElement("small");s.className="muted";
+    const bad=it.code.startsWith("HAL-");c.textContent=bad?((it.alts&&it.alts[0])||"(nomor tidak terbaca)"):it.code;
+    const f=files.get(it.fileId);s.textContent=(f?f.name:"file")+" · hal. "+(it.pages||[it.page]).map(x=>x+1).join(", ");
+    g.append(c,s);const b=document.createElement("button");b.className="mini";b.textContent=done?"Kembalikan":"Tandai dicetak";
+    b.onclick=()=>{it.status=done?0:1;it.ts=Date.now();saveItem(it);log((done?"Dikembalikan: ":"Ditandai dicetak: ")+it.code);render()};
+    li.append(g,b);ul.appendChild(li);
+  });
+}
+function render(){
+  const a=items.filter(x=>x.status===0),b=items.filter(x=>x.status===1).sort((x,y)=>y.ts-x.ts);
+  $("total").textContent=items.length;$("old").textContent=b.length;$("new").textContent=a.length;
+  $("issues").textContent=items.filter(x=>x.code.startsWith("HAL-")).length;
+  $("todoCount").textContent=a.length;$("doneCount").textContent=b.length;
+  $("albumTodo").setAttribute("aria-pressed",tab===0);$("albumDone").setAttribute("aria-pressed",tab===1);
+  $("todoN").textContent=a.length;$("doneN").textContent=b.length;
+  fill($("todoList"),a,false);fill($("doneList"),b,true);
+  $("printSummary").textContent=a.length?a.length+" resi belum dicetak akan dicetak (yang sudah discan tidak ikut).":"Tidak ada resi tersisa untuk dicetak.";
+  $("print").disabled=!a.length;$("printTodo").disabled=!a.length;
+}
+$("printTodo").onclick=()=>{$("print").click();$("cetak").scrollIntoView({behavior:"smooth"})};
+$("albumTodo").onclick=()=>{tab=0;render()};$("albumDone").onclick=()=>{tab=1;render()};
+/* cetak sisa */
+$("print").onclick=async()=>{
+  const todo=items.filter(x=>x.status===0);if(!todo.length)return;
+  $("print").disabled=true;
+  try{
+    const out=await PDFLib.PDFDocument.create(),cache=new Map();
+    if(typeof PDFLib==="undefined")throw new Error("Library cetak belum termuat. Cek koneksi internet lalu muat ulang halaman.");
+    const W=100/25.4*72,H=150/25.4*72;let pgCount=0;
+    for(const it of todo){const f=files.get(it.fileId);if(!f)continue;
+      if(!cache.has(it.fileId))cache.set(it.fileId,await PDFLib.PDFDocument.load(f.bytes.slice(0),{ignoreEncryption:true}));
+      const src=cache.get(it.fileId);
+      for(const pi of (it.pages||[it.page])){if(pi>=src.getPageCount())continue;
+        const[ep]=await out.embedPages([src.getPage(pi)]);const sc=Math.min(W/ep.width,H/ep.height),w=ep.width*sc,h=ep.height*sc;
+        const pg=out.addPage([W,H]);pg.drawPage(ep,{x:(W-w)/2,y:H-h,width:w,height:h});pgCount++}}
+    if(!pgCount)throw new Error("file PDF asli tidak ditemukan");
+    if(pendUrl)URL.revokeObjectURL(pendUrl);
+    pendUrl=URL.createObjectURL(new Blob([await out.save()],{type:"application/pdf"}));pend=todo.map(x=>x.code);window._pgc=pgCount;
+    $("downloadPrint").href=pendUrl;$("pendingText").textContent=todo.length+" resi ("+pgCount+" halaman) sedang dicetak. Setelah hasil cetak benar, tekan Konfirmasi supaya masuk Sudah Dicetak.";$("pending").hidden=false;log("PDF thermal disiapkan: "+todo.length+" resi, "+pgCount+" halaman");doPrint();
+  }catch(e){msg("bad","Gagal menyusun PDF"+(e&&e.message?": "+e.message:"")+".")}
+  render();
+};
+function doPrint(){if(!pendUrl)return;const o=$("pf");if(o)o.remove();const f=document.createElement("iframe");f.id="pf";f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){window.open(pendUrl,"_blank")}};f.src=pendUrl;document.body.appendChild(f)}
+$("printNow").onclick=doPrint;
+$("openPrint").onclick=()=>{if(pendUrl)window.open(pendUrl,"_blank")};
+$("confirmPrint").onclick=()=>{items.forEach(x=>{if(pend.includes(x.code)){x.status=1;x.ts=Date.now();saveItem(x)}});log(pend.length+" resi dikonfirmasi tercetak");pend=[];$("pending").hidden=true;render()};
+$("cancelPrint").onclick=()=>{pend=[];$("pending").hidden=true;log("Hasil cetak dibatalkan")};
+/* panduan */
+const GUIDE={title:"Panduan ResiFlow",steps:[
+"Upload PDF Shopee di bagian Upload PDF, lalu tekan Impor PDF. Label yang melebar ke 2 halaman atau lebih digabung jadi satu resi.",
+"Scan semua label fisik yang masih ada di meja packing (scanner USB atau kamera HP). Setiap resi yang cocok otomatis pindah dari Belum Dicetak ke Sudah Dicetak.",
+"Jumlah Belum Dicetak otomatis berkurang setiap resi discan. Sisanya adalah resi yang belum ada label fisiknya.",
+"Kapan saja, tekan Cetak sisa sekarang (atau Cetak semua yang belum dicetak di tab Belum Dicetak). Hanya resi yang belum discan yang ikut tercetak. PDF hasil sudah berukuran 100 x 150 mm. Di dialog cetak pilih kertas 100 x 150 mm, skala 100%, portrait, margin 0.",
+"Setelah hasil cetak benar, tekan Konfirmasi berhasil cetak supaya resi tadi masuk ke Sudah Dicetak.",
+"Ekspor cadangan secara berkala di bagian Cadangan."],
+tips:[
+"Nomor tidak terbaca: nomor resi tidak ditemukan di halaman PDF. Resi tetap ikut tercetak, tapi tidak bisa dicocokkan lewat scan. Gunakan tombol Tandai dicetak secara manual jika perlu.",
+"Tidak ditemukan di daftar: barcode yang discan tidak ada di PDF yang diimpor. Pastikan PDF-nya sudah diimpor dan label yang discan memang dari batch itu.",
+"Sudah discan sebelumnya: resi itu sudah ada di Sudah Dicetak. Tombol Kembalikan memindahkannya ke Belum Dicetak.",
+"Resi yang daftar produknya lebih dari satu halaman tetap dicetak lengkap; jumlah halaman cetak bisa lebih banyak dari jumlah resi.",
+"Cetak langsung mungkin tidak jalan di HP iOS. Gunakan Unduh PDF atau Buka PDF / cetak.",
+"Data tersimpan hanya di browser yang dipakai. Jangan hapus data browser, dan ekspor cadangan sebelum ganti perangkat."]};
+(function(){const b=$("guideBody");
+  const ol=document.createElement("ol");GUIDE.steps.forEach(t=>{const li=document.createElement("li");li.textContent=t;ol.appendChild(li)});
+  const h=document.createElement("h4");h.textContent="Jika ada masalah";
+  const ul=document.createElement("ul");GUIDE.tips.forEach(t=>{const li=document.createElement("li");li.textContent=t;ul.appendChild(li)});
+  b.append(ol,h,ul);
+  $("copyGuide").onclick=async()=>{
+    const txt=GUIDE.title+"\n\n"+GUIDE.steps.map((t,i)=>(i+1)+". "+t).join("\n")+"\n\nJika ada masalah:\n"+GUIDE.tips.map(t=>"- "+t).join("\n");
+    let ok=false;
+    try{await navigator.clipboard.writeText(txt);ok=true}catch(e){
+      try{const a=document.createElement("textarea");a.value=txt;a.style.cssText="position:fixed;opacity:0";document.body.appendChild(a);a.select();ok=document.execCommand("copy");a.remove()}catch(e2){}
+    }
+    const i=$("copyInfo");i.textContent=ok?"Panduan disalin.":"Gagal menyalin. Salin manual dari teks di atas.";setTimeout(()=>i.textContent="",3000);
+  };
+})();
+/* cadangan */
+function b64(buf){const u=new Uint8Array(buf);let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+function unb64(s){const r=atob(s),u=new Uint8Array(r.length);for(let i=0;i<r.length;i++)u[i]=r.charCodeAt(i);return u.buffer}
+$("exp").onclick=()=>{
+  if(!items.length){msg("info","Belum ada data untuk diekspor.");return}
+  const used=new Set(items.map(x=>x.fileId)),data={app:"resi-tracker",v:1,items,files:[...files.values()].filter(f=>used.has(f.id)).map(f=>({id:f.id,name:f.name,b64:b64(f.bytes)}))};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"})),a=document.createElement("a");
+  a.href=url;a.download="resi-backup-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);msg("ok","Cadangan diunduh ("+items.length+" resi).");
+};
+$("impBtn").onclick=()=>$("impFile").click();
+$("impFile").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());if(d.app!=="resi-tracker")throw 0;
+    for(const x of d.files){if(files.has(x.id))continue;const r={id:x.id,name:x.name,bytes:unb64(x.b64)};files.set(r.id,r);await saveFile(r)}
+    let a=0,u=0;
+    for(const x of d.items){const cur=items.find(i=>i.code===x.code);if(!cur){x.seq=++seq;items.push(x);saveItem(x);a++}else if(x.status===1&&cur.status===0){cur.status=1;cur.ts=x.ts;saveItem(cur);u++}}
+    await migrate();msg("ok",a+" resi ditambah, "+u+" status diperbarui.");render();
+  }catch(err){msg("bad","File cadangan tidak valid.")}
+};
+$("clear").onclick=async()=>{
+  const b=$("clear");
+  if(!armed){armed=true;b.textContent="Yakin? Tekan lagi";setTimeout(()=>{armed=false;b.textContent="Hapus semua data"},3000);return}
+  armed=false;b.textContent="Hapus semua data";items=[];files.clear();seq=0;pend=[];$("pending").hidden=true;
+  await idb("resi","readwrite",s=>s.clear());await idb("files","readwrite",s=>s.clear());log("Semua data dihapus");render();
+};
+async function reindex(){
+  const need=items.filter(x=>!x.alts);if(!need.length)return;
+  const by=new Map();need.forEach(x=>{if(!by.has(x.fileId))by.set(x.fileId,[]);by.get(x.fileId).push(x)});
+  $("prog").textContent="Menyiapkan pencocokan barcode untuk data lama...";
+  for(const[id,L]of by){
+    const f=files.get(id);if(!f){L.forEach(x=>{x.alts=[];saveItem(x)});continue}
+    try{
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(f.bytes.slice(0))}).promise;
+      for(const x of L){const pg=await doc.getPage(x.page+1),tc=await pg.getTextContent();let a=tokens(tc.items.map(i=>i.str).join(" "));
+        if(x.code.startsWith("HAL-")||!a.length){const v=await pageBarcodes(pg);a=[...new Set([...v,...a])]}
+        if(!x.code.startsWith("HAL-"))a=[...new Set([x.code,...a])];x.alts=a;saveItem(x)}
+    }catch(e){}
+  }
+  $("prog").textContent="";render();
+}
+async function migrate(){
+  const old=items.filter(x=>!x.pages);if(!old.length)return;
+  const by=new Map();old.forEach(x=>{if(!by.has(x.fileId))by.set(x.fileId,[]);by.get(x.fileId).push(x)});
+  $("prog").textContent="Memperbarui data lama (halaman lanjutan & nomor resi)...";
+  for(const[id,L]of by){
+    const f=files.get(id);
+    if(!f||typeof pdfjsLib==="undefined"){L.forEach(x=>{x.pages=[x.page];saveItem(x)});continue}
+    try{
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(f.bytes.slice(0))}).promise,codes=[];
+      for(let p=1;p<=doc.numPages;p++){const tc=await(await doc.getPage(p)).getTextContent();codes.push(findResi(tc.items.map(i=>i.str).join(" ")))}
+      for(const x of L){
+        const nc=x.code.startsWith("HAL-")?null:codes[x.page];
+        x.pages=nc?codes.map((c,i)=>c===nc?i:-1).filter(i=>i>=0):[x.page];
+        if(nc&&nc!==x.code){
+          const oldCode=x.code,ex=items.find(y=>y!==x&&y.code===nc);
+          await idb("resi","readwrite",s=>s.delete(oldCode));
+          if(ex){if(x.status===1&&ex.status===0){ex.status=1;ex.ts=x.ts}if(!ex.pages)ex.pages=x.pages;saveItem(ex);items.splice(items.indexOf(x),1);continue}
+          x.code=nc;x.alts=[...new Set([nc,oldCode,...(x.alts||[])])];
+        }
+        saveItem(x);
+      }
+    }catch(e){L.forEach(x=>{if(!x.pages){x.pages=[x.page];saveItem(x)}})}
+  }
+  $("prog").textContent="";render();
+}
+load().then(migrate).then(reindex).catch(()=>{});render();
+</script>
+</body>
+</html>
