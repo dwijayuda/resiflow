@@ -9,18 +9,38 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Recover legacy core tests
+      - name: Assert exact candidate checkout
+        run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+      - name: Core regression tests
         run: npm test
       - name: Install exact dependencies
         run: |
           git ls-files --error-unmatch package-lock.json
           npm ci
           git diff --exit-code -- package-lock.json
+      - name: Installed PDF lifecycle regression
+        run: node --test tests/dependency/*.test.mjs
       - name: Production build
         run: npm run build
+      - name: Package only dist and record artifact digest
+        run: |
+          tar -czf resiflow-r0-dist.tar.gz -C dist .
+          sha256sum resiflow-r0-dist.tar.gz > resiflow-r0-dist.sha256
+          cat resiflow-r0-dist.sha256
+          git rev-parse HEAD > candidate-sha.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r0-static-dist
+          path: |
+            resiflow-r0-dist.tar.gz
+            resiflow-r0-dist.sha256
+            candidate-sha.txt
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Browser integration (real dependencies)
@@ -34,5 +54,42 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: warn
-      - name: Require committed lockfile for acceptance
-        run: git ls-files --error-unmatch package-lock.json
+  artifact-https-smoke:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: r0-static-dist
+      - name: Verify exact-head artifact and extract into clean dist
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test "$(cat candidate-sha.txt)" = "$(git rev-parse HEAD)"
+          sha256sum -c resiflow-r0-dist.sha256
+          test ! -e dist
+          mkdir dist
+          tar -xzf resiflow-r0-dist.tar.gz -C dist
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Smoke test unchanged artifact on disposable HTTPS server
+        env:
+          R0_STATIC_HTTPS: '1'
+        run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r0-https-evidence
+          path: |
+            candidate-sha.txt
+            resiflow-r0-dist.sha256
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
