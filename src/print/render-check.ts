@@ -15,12 +15,15 @@ export async function renderSheet(pg:Page,rect:Rect,dpi:number){
  const w=rw*fit*px,h=rh*fit*px,x=(W*px-w)/2,y=(H*px-h)/2;
  const c=document.createElement('canvas');c.width=Math.ceil(W*px);c.height=Math.ceil(H*px);
  const ctx=c.getContext('2d',{willReadFrequently:true});assert(ctx,'Canvas tidak tersedia');
+ const full=document.createElement('canvas');full.width=Math.ceil(vp.width);full.height=Math.ceil(vp.height);
  try{
+  assert(full.width*full.height<=16000000,'Halaman sumber terlalu besar untuk pemeriksaan termal');
+  const fc=full.getContext('2d',{willReadFrequently:true});assert(fc,'Canvas sumber tidak tersedia');
+  await pg.render({canvas:full,canvasContext:fc,viewport:vp,background:'rgb(255,255,255)'}).promise;
   ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
-  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
-  try{await pg.render({canvas:c,canvasContext:ctx,viewport:vp,transform:[1,0,0,1,x-vp.width*rect[0]/GRID,y-vp.height*rect[1]/GRID],background:'rgb(255,255,255)'}).promise;}finally{ctx.restore();}
+  ctx.drawImage(full,vp.width*rect[0]/GRID,vp.height*rect[1]/GRID,w,h,x,y,w,h);
   return c;
- }catch(e){releaseCanvas(c);throw e;}
+ }catch(e){releaseCanvas(c);throw e;}finally{releaseCanvas(full);}
 }
 export async function requireBarcode(c:HTMLCanvasElement,code:string){
  const decoded=[...new Set<string>((await decodeCanvas(c)).map((v:string)=>v.trim().toUpperCase()))];

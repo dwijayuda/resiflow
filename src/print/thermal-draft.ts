@@ -37,7 +37,7 @@ export async function prepareThermalDraft(bundle:Bundle,batch:Batch,jobId:string
      assert(pg.userUnit===1&&actual.every((v,i)=>Number.isFinite(v)&&Math.abs(v-pg.view[i])<0.00001)&&actual[0]===crop.x&&actual[1]===crop.y&&Math.abs(actual[2]-(crop.x+crop.width))<0.00001&&Math.abs(actual[3]-(crop.y+crop.height))<0.00001,'CropBox/UserUnit tidak didukung');
      assert(((src.getRotation().angle%360)+360)%360===pg.rotate,'Rotasi sumber tidak cocok');
      assert((await pg.getAnnotations({intent:'display'})).length===0&&(await pg.getAnnotations({intent:'print'})).length===0,'Anotasi/formulir belum didukung');
-     for(const entry of entries.filter(e=>e.sourcePage===index))for(const dpi of CHECK_DPIS){const c=await renderSheet(pg,entry.rect,dpi);try{await requireBarcode(c,entry.identity.code);expected.set(entry.region+':'+dpi,grayPixels(c));if(dpi===300&&(entry.rect.some((v,i)=>v!==[0,0,GRID,GRID][i])||media.x!==crop.x||media.y!==crop.y||media.width!==crop.width||media.height!==crop.height))raster.set(entry.region,c.toDataURL('image/png'));}finally{releaseCanvas(c);}}
+     for(const entry of entries.filter(e=>e.sourcePage===index))for(const dpi of CHECK_DPIS){const c=await renderSheet(pg,entry.rect,dpi);try{try{await requireBarcode(c,entry.identity.code);}catch(e){throw Error('Sumber '+dpi+' DPI: '+String(e));}expected.set(entry.region+':'+dpi,grayPixels(c));if(dpi===300&&(entry.rect.some((v,i)=>v!==[0,0,GRID,GRID][i])||media.x!==crop.x||media.y!==crop.y||media.width!==crop.width||media.height!==crop.height))raster.set(entry.region,c.toDataURL('image/png'));}finally{releaseCanvas(c);}}
     }finally{pg.cleanup();}
    }
   }finally{await closePdf(doc);}
@@ -57,7 +57,7 @@ export async function prepareThermalDraft(bundle:Bundle,batch:Batch,jobId:string
  const bytes=await output.save();assert(bytes.length>0&&bytes.length<=MAX_ENTRY,'PDF keluaran di luar batas');
  const reopened=await PDFDocument.load(bytes);assert(reopened.getPageCount()===plan.length&&reopened.getPages().every(p=>Math.abs(p.getWidth()-W)<0.01&&Math.abs(p.getHeight()-H)<0.01),'Ukuran/jumlah keluaran tidak cocok');
  const checked=await openPdf(bytes);
- try{assert(checked.numPages===plan.length,'Jumlah halaman keluaran berbeda');for(const entry of plan){const pg=await checked.getPage(entry.outputPage);try{for(const dpi of CHECK_DPIS){const c=await renderSheet(pg,[0,0,GRID,GRID],dpi);try{await requireBarcode(c,entry.identity.code);const a=expected.get(entry.region+':'+dpi);assert(a,'Render sumber hilang');compareSheet(a,grayPixels(c),c.width,c.height);expected.delete(entry.region+':'+dpi);}finally{releaseCanvas(c);}}}finally{pg.cleanup();}}}finally{await closePdf(checked);}
+ try{assert(checked.numPages===plan.length,'Jumlah halaman keluaran berbeda');for(const entry of plan){const pg=await checked.getPage(entry.outputPage);try{for(const dpi of CHECK_DPIS){const c=await renderSheet(pg,[0,0,GRID,GRID],dpi);try{try{await requireBarcode(c,entry.identity.code);}catch(e){throw Error('Keluaran '+dpi+' DPI: '+String(e));}const a=expected.get(entry.region+':'+dpi);assert(a,'Render sumber hilang');compareSheet(a,grayPixels(c),c.width,c.height);expected.delete(entry.region+':'+dpi);}finally{releaseCanvas(c);}}}finally{pg.cleanup();}}}finally{await closePdf(checked);}
  const verified=await inspectRegions(bytes,plan.map(e=>({id:e.region,page:e.outputPage-1,rect:[0,0,GRID,GRID]})),{preview:true});
  const reviews=plan.map(source=>{
   const a=sourceEvidence.get(source.region),z=verified.get(source.region);
