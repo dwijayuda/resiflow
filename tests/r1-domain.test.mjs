@@ -40,3 +40,13 @@ test('property: all nonempty subsets for up to six units maintain C subset G sub
 test('property: failed commands leave input unchanged, successful states detached',()=>{const s=planned(),before=structuredClone(s);for(const c of [{kind:'close'},{kind:'plan',id:'j2',units:['u0']},{kind:'generate',id:'wrong',hash:H2,outputs:outputs(s)},{kind:'confirm',id:'j',units:['u0'],reason:'physical'}]){assert.throws(()=>step(s,c));assert.deepEqual(s,before);}const g=generated(s);g.jobs[0].entries[0].regions.push('tamper');assert.deepEqual(s,before);});
 
 test('I12 uncertain output requires full physical recheck before reprinting',()=>{const s=step(generated(planned()),{kind:'interrupt',id:'j',reason:'unknown outcome'});assert.throws(()=>step(s,{kind:'close'}));assert.throws(()=>step(s,{kind:'plan',id:'next',units:['u0']}));assert.throws(()=>step(s,{kind:'observe',unit:'u0',identity:s.units[0].identity}));assert.throws(()=>step(s,{kind:'recheck',unit:'u0',regions:[],result:'all-absent',reason:'partial'}));let q=step(s,{kind:'recheck',unit:'u0',regions:s.units[0].regions,result:'all-present',reason:'all physical labels found'});q=step(q,{kind:'recheck',unit:'u1',regions:s.units[1].regions,result:'all-absent',reason:'none present'});q=step(q,{kind:'close'});assert.deepEqual(D.missing(q),['u1']);assert.deepEqual(q.printed,[]);});
+
+test('history oracle rejects forged observations and missing uncertainty',()=>{
+ const s=classified();assert.equal(D.verifyHistory(s),true);
+ const forged=structuredClone(s);forged.found=['u0'];assert.throws(()=>D.verifyHistory(forged),/differs from replay/);
+ const interrupted=step(generated(planned()),{kind:'interrupt',id:'j',reason:'unknown output'});assert.equal(D.verifyHistory(interrupted),true);
+ const removed=structuredClone(interrupted);removed.uncertain=[];assert.throws(()=>D.verifyHistory(removed),/differs from replay/);
+ const confirmed=step(generated(planned()),{kind:'confirm',id:'j',units:['u0','u1'],reason:'physical'});assert.equal(D.verifyHistory(confirmed),true);
+ const altered=structuredClone(confirmed);altered.jobs[0].entries[0].identity=B;assert.throws(()=>D.validate(altered),/manifest mismatch|output proof/);
+});
+test('history replay is deterministic, including no-op duplicate import',()=>{let s=D.newBatch('b');const d=doc();s=step(s,{kind:'import',document:d});s=step(s,{kind:'import',document:d});assert.equal(s.rev,1);assert.equal(s.events.length,1);assert.equal(D.verifyHistory(s),true);});
