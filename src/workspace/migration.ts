@@ -101,3 +101,22 @@ export async function reReviewSources(input:Bundle):Promise<Bundle>{
  }
  await validateBundle(copy);return copy;
 }
+
+// R6: read the original v1 database directly, without ever opening the legacy writer.
+// If enumeration is unavailable or data is malformed, leave the original untouched.
+export async function migrateCurrentV1():Promise<Bundle>{
+ assert(typeof indexedDB.databases==='function','Browser tidak dapat memeriksa database lama; gunakan cadangan JSON.');
+ const list=await indexedDB.databases();assert(list.some(d=>d.name==='resi-app'),'Tidak ada database v1 lama.');
+ const db=await new Promise<IDBDatabase>((res,rej)=>{const q=indexedDB.open('resi-app');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);q.onupgradeneeded=()=>q.transaction?.abort();});
+ try{
+  const data=await new Promise<{sources:LegacySource[];claims:string}>((res,rej)=>{
+   const t=db.transaction(['files','resi'],'readonly'),files=t.objectStore('files'),items=t.objectStore('resi');let sources:LegacySource[]=[],names:{id:string;name:string}[]=[],claims:unknown[]=[],error:unknown,size=0;
+   const fail=(e:unknown)=>{error=e;try{t.abort();}catch{}};
+   t.oncomplete=()=>{try{assert(sources.length>0,'Tidak ada PDF v1');res({sources,claims:JSON.stringify({items:claims,files:names})});}catch(e){rej(e);}};t.onabort=()=>rej(error??t.error??Error('legacy read aborted'));
+   // Cursor reads keep memory bounded before accepting file bytes.
+   const fr=files.openCursor();fr.onsuccess=()=>{try{const c=fr.result;if(!c)return;const v=record(c.value),id=text(v.id,500),name=text(v.name,250),bytes=v.bytes;assert(bytes instanceof ArrayBuffer&&bytes.byteLength>0&&bytes.byteLength<=MAX_ENTRY,'legacy PDF bytes');size+=bytes.byteLength;assert(sources.length<1023&&size<=MAX_ARCHIVE-8*1024*1024,'legacy total size');sources.push({name,bytes:new Uint8Array(bytes)});names.push({id,name});c.continue();}catch(e){fail(e);}};
+   let claimSize=0;const ir=items.openCursor();ir.onsuccess=()=>{try{const c=ir.result;if(!c)return;const serialized=JSON.stringify(c.value);claimSize+=serialized.length;assert(claims.length<100000&&claimSize<=3*1024*1024,'legacy claims bound');claims.push(JSON.parse(serialized));c.continue();}catch(e){fail(e);}};
+  });
+  return await fromGroups([{sources:data.sources}],'v1',data.claims);
+ }finally{db.close();}
+}

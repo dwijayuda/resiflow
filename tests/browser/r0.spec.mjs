@@ -81,7 +81,7 @@ test('isolated HTTPS host serves only packaged assets with JavaScript MIME',asyn
  const resources=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name));
  const worker=resources.find(x=>/\/assets\/pdf\.worker-[^/]+\.mjs$/.test(x));
  // Worker fetches may not appear in main document performance entries; resolve from build manifest listing obtained in Node.
- const {readdir}=await import('node:fs/promises');const asset=(await readdir('dist/assets')).find(x=>/^pdf\.worker-.*\.mjs$/.test(x));expect(asset).toBeTruthy();
+ const {readdir}=await import('node:fs/promises');const asset=(await readdir('dist-legacy-test/assets')).find(x=>/^pdf\.worker-.*\.mjs$/.test(x));expect(asset).toBeTruthy();
  const response=await request.get('/assets/'+asset);expect(response.ok()).toBe(true);expect(response.headers()['content-type']).toMatch(/javascript/);
  for(const path of ['/src/app.mjs','/legacy/v1/index.html','/package-lock.json','/tests/browser/r0.spec.mjs'])expect((await request.get(path)).status()).toBe(404);
  expect(errors).toEqual([]);expect(external).toEqual([]);

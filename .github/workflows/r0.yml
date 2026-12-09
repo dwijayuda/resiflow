@@ -94,6 +94,13 @@ jobs:
           R2_EXPORT_FIXTURE: '1'
         run: npm run test:browser -- --grep-invert 'R3 synthetic|R3 independently encoded Code128'
       - run: python3 scripts/check-workspace-interop.py r2-portability.resiflow
+      - name: Build non-shipped legacy regression harness
+        run: npm run build:legacy-test
+      - name: Historical R0 browser assertions (separate test-only build)
+        env:
+          R0_STATIC_HTTPS: '1'
+          R0_LEGACY_HARNESS: '1'
+        run: npm run test:browser
       - uses: actions/upload-artifact@v4
         with:
           name: r2-portable-fixture
@@ -188,7 +195,13 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Distinct HTTP preview smoke
-        run: npm run test:browser -- --grep 'bad PDF does not commit|R2 fallback portable binary PDF'
+        run: npm run test:browser -- --grep 'R6 bad PDF does not commit|R2 fallback portable binary PDF'
+      - name: Historical HTTP bad-PDF smoke (test-only build)
+        env:
+          R0_LEGACY_HARNESS: '1'
+        run: |
+          npm run build:legacy-test
+          npm run test:browser -- --grep 'bad PDF does not commit shipment records'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

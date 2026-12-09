@@ -10,7 +10,7 @@ export default function DocumentReview(props:Props){
  useEffect(()=>{props.onDraftDirty?.(dirty);return()=>props.onDraftDirty?.(false);},[dirty,props.onDraftDirty]);
  const doc=props.batch.documents.find(d=>d.hash===hash)??props.batch.documents[0];
  if(!doc)return null;
- return <details className="r3-review"><summary><strong>Pemeriksaan dokumen lokal (R3)</strong></summary>
+ return <details className="r3-review"><summary><strong>2 · Periksa dokumen dan komponen</strong></summary>
  <p>Profil otomatis belum tervalidasi dengan dokumen marketplace nyata. Kandidat bukan bukti identitas lengkap. Periksa secara manual sebelum menyimpan.</p>
  <label>Dokumen <select id="r3-document" value={doc.hash} disabled={props.disabled} onChange={e=>{if(dirty&&!confirm('Buang perubahan klasifikasi yang belum disimpan?'))return;setDirty(false);setHash(e.target.value);}}>{props.batch.documents.map((d,i)=><option key={d.hash} value={d.hash}>PDF {i+1} · {d.hash.slice(0,12)}</option>)}</select></label>
  <Editor key={props.batch.id+':'+doc.hash+':'+props.batch.rev} {...props} doc={doc} onDirty={setDirty}/>
@@ -92,6 +92,6 @@ function Editor({batch,doc,disabled,load,commit,onDirty}:Props&{doc:Document;onD
  </div>}
  <p>Gunakan ID kelompok, kurir, nomor resi dan alasan yang sama hanya jika semua wilayah benar-benar merupakan komponen resi yang sama. Tidak ada pengelompokan otomatis.</p>
  <button id="r3-save" disabled={blocked} onClick={()=>void save()}>Simpan klasifikasi manual</button><button id="r3-discard" disabled={blocked||!dirty} onClick={()=>{if(confirm("Buang draf klasifikasi yang belum disimpan?")){setDraft(draftOf(doc,batch.units));setCached(new Map());setEvidence(null);setRegionId("");setDirty(false);setMessage("Draf dibuang; klasifikasi tersimpan tidak berubah.");}}}>Buang draf</button>
- <p id="r3-message" role="status">{message}</p>
+ <p id="r3-message" role="status" className={message.startsWith("Gagal:")?"r6-error":""}>{message}</p>
  </>;
 }

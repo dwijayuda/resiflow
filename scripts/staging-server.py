@@ -2,7 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import ssl, subprocess, tempfile
+import ssl, subprocess, tempfile, os
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm"}
     def list_directory(self, path):
@@ -12,7 +12,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
-root = Path("dist").resolve()
+root = Path("dist-legacy-test" if os.environ.get("R0_LEGACY_HARNESS") == "1" else "dist").resolve()
 assert (root / "index.html").is_file(), "Extract the verified dist artifact first"
 with tempfile.TemporaryDirectory() as tmp:
     cert, key = Path(tmp)/"cert.pem", Path(tmp)/"key.pem"
