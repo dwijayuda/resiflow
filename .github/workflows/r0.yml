@@ -1,8 +1,6 @@
 name: R0 baseline
 on:
   pull_request:
-  push:
-    branches: ['feature/r0-recovery-baseline']
 permissions:
   contents: read
 jobs:
@@ -16,16 +14,11 @@ jobs:
           node-version: '22.16.0'
       - name: Recover legacy core tests
         run: npm test
-      - name: Resolve initial lockfile (bootstrap only)
-        if: hashFiles('package-lock.json') == ''
-        run: |
-          npm install --package-lock-only --ignore-scripts
-          echo 'LOCK_BEGIN'
-          base64 -w 0 package-lock.json
-          echo
-          echo 'LOCK_END'
       - name: Install exact dependencies
-        run: npm ci
+        run: |
+          git ls-files --error-unmatch package-lock.json
+          npm ci
+          git diff --exit-code -- package-lock.json
       - name: Production build
         run: npm run build
       - name: Install Chromium
