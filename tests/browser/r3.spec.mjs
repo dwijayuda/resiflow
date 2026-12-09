@@ -33,7 +33,7 @@ async function boot(page){
 async function add(page,bytes,n){
  await expect(page.locator('#r2-add-pdf')).toBeEnabled();await page.locator('#r2-pdf-input').setInputFiles({name:'R3_PRIVATE_CANARY-'+n+'.pdf',mimeType:'application/pdf',buffer:bytes});
  await expect(page.locator('#r2-count')).toContainText(n+' PDF sumber');await expect(page.locator('#r2-message')).toContainText('belum diklasifikasi');
- const summary=page.locator('.r3-review summary');if(!(await page.locator('.r3-review').getAttribute('open')!==null))await summary.click();
+ const summary=page.locator('.r3-review > summary');if(!(await page.locator('.r3-review').getAttribute('open')!==null))await summary.click();
  await page.locator('#r3-document').selectOption({index:n-1});
 }
 async function inspect(page){await page.locator('#r3-inspect').click();await expect(page.locator('#r3-message')).toContainText('Pemeriksaan selesai',{timeout:30000});await expect(page.locator('#r3-preview')).toBeVisible();return await page.locator('#r3-proposal').textContent();}
@@ -64,7 +64,7 @@ test('R3 reasoned grouping and reclassification persist through actual local CAS
  const {external,errors}=await boot(page);await add(page,await fixture(4,0),1);
  for(let n=0;n<2;n++){await page.locator('#r3-page').selectOption({value:String(n)});await expect(page.locator('#r3-page')).toHaveValue(String(n));await inspect(page);await page.locator('#r3-kind').selectOption('component');await page.locator('#r3-carrier').fill('spx');await page.locator('#r3-code').fill(code(4,0));await page.locator('#r3-group').fill('same-shipment');await page.locator('#r3-reason').fill('Synthetic operator inspected both pages');}
  await page.locator('#r3-save').click();await expect(page.locator('#r2-status')).toContainText('Revisi 3');let data=await download(page);expect(data.workspace.snapshot.batches[0].units).toHaveLength(1);expect(data.workspace.snapshot.batches[0].units[0].regions).toHaveLength(2);expect(data.workspace.snapshot.batches[0].units[0].evidence.kind).toBe('manual');
- const id=await page.locator('#r2-select').inputValue();await page.reload();await page.locator('.r2-workspace summary').first().click();await page.locator('#r2-select').selectOption(id);await page.locator('.r3-review summary').click();await expect(page.locator('#r3-count')).toContainText('2 komponen');
+ const id=await page.locator('#r2-select').inputValue();await page.reload();await page.locator('.r2-workspace summary').first().click();await page.locator('#r2-select').selectOption(id);await page.locator('.r3-review > summary').click();await expect(page.locator('#r3-count')).toContainText('2 komponen');
  await page.locator('#r3-rows').fill('2');await page.locator('#r3-grid').click();await expect(page.locator('#r3-count')).toContainText('0 komponen');await page.locator('#r3-save').click();await expect(page.locator('#r2-status')).toContainText('Revisi 4');data=await download(page);expect(data.workspace.snapshot.batches[0].units).toHaveLength(0);expect(data.workspace.snapshot.batches[0].documents[0].regions).toHaveLength(3);expect(external).toEqual([]);expect(errors).toEqual([]);
 });
 
