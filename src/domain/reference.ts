@@ -8,7 +8,7 @@ export type Unit={id:string,identity:Identity,regions:string[],evidence:{kind:'a
 export type Entry={unit:string,identity:Identity,regions:string[]};
 export type Output={region:string,identity:Identity,page:number,contentPreserved:true};
 export type Job={id:string,entries:Entry[],phase:'planned'|'generated'|'confirmed'|'partial'|'cancelled'|'interrupted',artifact?:{hash:string,outputs:Output[]},confirmed:string[]};
-export type Batch={id:string,rev:number,documents:Document[],units:Unit[],found:string[],printed:string[],uncertain:string[],session:'open'|'closed',jobs:Job[],events:{kind:string,reason?:string}[]};
+export type Batch={id:string,rev:number,documents:Document[],units:Unit[],found:string[],printed:string[],uncertain:string[],session:'open'|'closed',jobs:Job[],events:{revision:number,command:Command}[]};
 export type Command=
  |{kind:'import',document:Document}
  |{kind:'classify',hash:string,regions:Region[],units:Unit[]}
@@ -74,6 +74,7 @@ function checkOutputs(entries:Entry[],outputs:Output[]){
 }
 export function validate(b:Batch){
  requireThat(nonempty(b.id)&&Number.isSafeInteger(b.rev)&&b.rev>=0&&['open','closed'].includes(b.session),'batch');
+ requireThat(b.events.length===b.rev&&b.events.every((e,i)=>e.revision===i+1),'event revision sequence');
  requireThat(unique(b.documents.map(d=>d.hash))&&b.documents.reduce((n,d)=>n+d.pageCount,0)<=1500,'document dedup/batch bound');
  const components:string[]=[];
  for(const d of b.documents){validateDocument(d);for(const r of d.regions)if(r.kind==='component')components.push(rid(d,r));}
@@ -90,9 +91,10 @@ export function validate(b:Batch){
   if(['generated','confirmed','partial'].includes(j.phase))requireThat(j.artifact,'missing artifact');
   requireThat(j.phase==='confirmed'?j.confirmed.length===j.entries.length:j.phase==='partial'?j.confirmed.length>0&&j.confirmed.length<j.entries.length:j.confirmed.length===0,'confirmation phase');
   if(j.phase==='planned')requireThat(!j.artifact,'premature artifact');
+  for(const e of j.entries){const u=b.units.find(u=>u.id===e.unit);requireThat(u&&key(u.identity)===key(e.identity)&&equal(u.regions,e.regions),'historical manifest mismatch');}
   if(j.phase==='planned'||j.phase==='generated'){
    requireThat(b.session==='closed','job session');
-   for(const e of j.entries){const u=b.units.find(u=>u.id===e.unit);requireThat(u&&missing(b).includes(e.unit)&&key(u.identity)===key(e.identity)&&equal(u.regions,e.regions),'stale manifest');}
+   for(const e of j.entries)requireThat(missing(b).includes(e.unit),'stale manifest');
   }
  }
  // History is append-only; printed status is derived from actual confirmation records.
@@ -153,6 +155,23 @@ export function transition(input:Batch,envelope:Envelope):Result{
  default:throw Error('unknown command');
  }
  if(!changed)return {kind:'duplicate',next:structuredClone(input)};
- b.rev++;b.events.push({kind:c.kind,...('reason'in c?{reason:c.reason}:{})});validate(b);return {kind:'applied',next:b};
+ b.rev++;b.events.push({revision:b.rev,command:structuredClone(c)});validate(b);return {kind:'applied',next:b};
 }
 export const regionRef=rid;
+
+// Replay is a bounded reference consistency oracle, not an archive parser or authentication mechanism.
+function canonical(x:unknown):string {
+ if(x===null||typeof x!=='object')return JSON.stringify(x);
+ if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';
+ const record=x as Record<string,unknown>;
+ return '{'+Object.keys(record).sort().map(k=>JSON.stringify(k)+':'+canonical(record[k])).join(',')+'}';
+}
+export function verifyHistory(snapshot:Batch){
+ validate(snapshot);let current=newBatch(snapshot.id);
+ for(const event of snapshot.events){
+  const result=transition(current,{batch:current.id,expectedRev:current.rev,command:event.command});
+  requireThat(result.kind==='applied'&&result.next.rev===event.revision,'invalid history event');current=result.next;
+ }
+ requireThat(canonical(current)===canonical(snapshot),'snapshot differs from replay');
+ return true;
+}
