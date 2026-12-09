@@ -1,0 +1,58 @@
+import {useEffect,useRef,useState,type ChangeEvent} from 'react';
+import {WorkspaceStore,type RecordMeta} from './store';
+import {assert,decodeBundle,MAX_ARCHIVE,MAX_ENTRY,type Bundle} from './format';
+import {appendPdf,checkPdf,migrateJSON,migrateCurrentV2} from './migration';
+import {canPick,filename,offerDownload,pickSave,saveDirect,type SaveHandle} from './files';
+import {newBatch} from '../domain/reference';
+export default function WorkspacePanel(){
+ const [profile,setProfile]=useState('local'),[profileDraft,setProfileDraft]=useState('local'),[name,setName]=useState('Workspace baru'),[rows,setRows]=useState<RecordMeta[]>([]),[selected,setSelected]=useState(''),[batch,setBatch]=useState(''),[message,setMessage]=useState('Memuat workspace lokal…'),[busy,setBusy]=useState(true);
+ const [store,setStore]=useState<WorkspaceStore|null>(null);const guard=useRef(false),file=useRef<{id:string;profile:string;handle:SaveHandle;hash:string}|null>(null),open=useRef<HTMLInputElement>(null),legacy=useRef<HTMLInputElement>(null),pdf=useRef<HTMLInputElement>(null);
+ const active=rows.find(r=>r.id===selected),ws=active?.workspace;
+ useEffect(()=>{let cancelled=false,db:WorkspaceStore|undefined;setBusy(true);setRows([]);setSelected('');setBatch('');file.current=null;setStore(null);
+  void WorkspaceStore.open(profile).then(async s=>{db=s;const list=await s.list();if(cancelled){s.close();return;}setStore(s);setRows(list);setMessage('Workspace lokal siap.');}).catch(e=>{if(!cancelled)setMessage(String(e.message??e));}).finally(()=>{if(!cancelled)setBusy(false);});
+  return()=>{cancelled=true;db?.close();};
+ },[profile]);
+ useEffect(()=>{setBatch(ws?.snapshot.batches[0]?.id??'');},[selected,profile]);
+ const refresh=async(s:WorkspaceStore,id=selected)=>{const list=await s.list();setRows(list);setSelected(list.some(r=>r.id===id)?id:'');};
+ async function action(fn:(s:WorkspaceStore)=>Promise<void>){
+  if(!store||busy||guard.current)return;guard.current=true;setBusy(true);
+  try{await fn(store);}catch(e){setMessage('Gagal: '+(e instanceof Error?e.message:String(e)));}finally{guard.current=false;setBusy(false);}
+ }
+ const select=(id:string)=>{file.current=null;setSelected(id);};
+ const requireActive=()=>{assert(active,'Pilih workspace');return active;};
+ async function mutate(s:WorkspaceStore,fn:(b:Bundle)=>Promise<void>|void){const a=requireActive(),{bundle}=await s.inspect(a.id);assert(bundle.workspace.snapshot.revision===a.workspace.snapshot.revision,'Workspace berubah di tab lain. Muat ulang daftar.');assert(!a.quarantined,'Riwayat impor hanya untuk pemeriksaan');await fn(bundle);bundle.workspace.snapshot.revision++;await s.write(a.id,a.workspace.snapshot.revision,bundle);await refresh(s,a.id);setMessage('Perubahan tersimpan di browser. Simpan file cadangan secara terpisah.');}
+ async function restore(s:WorkspaceStore,b:Bundle){const meta=await s.restoreCopy(b);file.current=null;await refresh(s,meta.id);setMessage(meta.quarantined?'Salinan dipulihkan. Riwayat operasional impor hanya untuk pemeriksaan.':'Salinan dipulihkan. Data asli tidak ditimpa; label lama perlu diperiksa ulang.');}
+ function input(e:ChangeEvent<HTMLInputElement>,fn:(s:WorkspaceStore,f:File)=>Promise<void>){const f=e.target.files?.[0];e.target.value='';if(f)void action(s=>fn(s,f));}
+ const disabled=busy||!store,editDisabled=disabled||!active||active.quarantined;
+ return <section className="r2-workspace" aria-label="Workspace file lokal">
+ <details><summary><strong>Workspace lokal (.resiflow)</strong> — penyimpanan dan pemulihan</summary>
+ <p>Workspace baru menyimpan PDF sumber dan metadata secara lokal. Pemeriksaan resi tahap lama di bawah tetap terpisah; hasil impor belum dianggap terverifikasi. Tidak ada unggahan.</p>
+ <div className="row"><label>Profil lokal <input id="r2-profile" value={profileDraft} maxLength={100} onChange={e=>setProfileDraft(e.target.value)} disabled={disabled}/></label><button id="r2-switch" disabled={disabled} onClick={()=>{if(!/^[a-zA-Z0-9_-]{1,100}$/.test(profileDraft)){setMessage('Profil hanya huruf, angka, - atau _.');return;}setProfile(profileDraft);}}>Ganti profil</button><span id="r2-current-profile">{profile}</span></div>
+ <p className="hint">Pemisahan profil mencegah kesalahan pemilihan, bukan perlindungan akun atau enkripsi.</p>
+ <div className="row"><label>Nama workspace <input id="r2-name" value={name} onChange={e=>setName(e.target.value)} maxLength={150} disabled={disabled}/></label><button id="r2-create" disabled={disabled} onClick={()=>void action(async s=>{const a=await s.create(name.trim());file.current=null;await refresh(s,a.id);setMessage('Workspace baru tersimpan di browser.');})}>Baru</button>
+ <button id="r2-refresh" disabled={disabled} onClick={()=>void action(async s=>{await refresh(s);setMessage('Daftar dimuat ulang.');})}>Muat ulang daftar</button></div>
+ <div className="row"><label>Workspace <select id="r2-select" value={selected} onChange={e=>select(e.target.value)} disabled={disabled}><option value="">Pilih workspace</option>{rows.map(r=><option key={r.id} value={r.id}>{r.workspace.name}{r.quarantined?' (periksa saja)':''}</option>)}</select></label>
+ <button id="r2-open" disabled={disabled} onClick={()=>open.current?.click()}>Buka file salinan</button>
+ <input hidden id="r2-open-input" ref={open} type="file" accept=".resiflow" onChange={e=>input(e,async(s,f)=>{assert(f.size<=MAX_ARCHIVE,'File terlalu besar');await restore(s,await decodeBundle(new Uint8Array(await f.arrayBuffer()),checkPdf));})}/>
+ <button id="r2-migrate" disabled={disabled} onClick={()=>legacy.current?.click()}>Pulihkan JSON lama</button>
+ <input hidden id="r2-legacy-input" ref={legacy} type="file" accept=".json" onChange={e=>input(e,async(s,f)=>{assert(f.size<=MAX_ARCHIVE,'File terlalu besar');await restore(s,await migrateJSON(await f.text()));})}/>
+ <button id="r2-migrate-db" disabled={disabled} onClick={()=>void action(async s=>{await restore(s,await migrateCurrentV2());})}>Salin database lama</button></div>
+ {active&&ws&&<>
+ <div id="r2-status" role="status">Revisi {ws.snapshot.revision} · {active.checkpoint?.revision===ws.snapshot.revision?'Revisi terakhir ditulis ke file':'Belum ada checkpoint file untuk revisi ini'}{active.quarantined?' · Riwayat impor belum dipercaya':''}</div>
+ <p id="r2-count">{ws.snapshot.batches.length} batch · {ws.sources.length} PDF sumber · {ws.snapshot.batches.reduce((n,b)=>n+b.documents.reduce((k,d)=>k+d.pageCount,0),0)} halaman</p>
+ <div className="row"><button id="r2-add-batch" disabled={editDisabled} onClick={()=>void action(async s=>{const id=crypto.randomUUID();await mutate(s,b=>{b.workspace.snapshot.batches.push(newBatch(id));});setBatch(id);})}>Batch baru</button>
+ <label>Batch <select id="r2-batch" value={batch} onChange={e=>setBatch(e.target.value)} disabled={editDisabled}><option value="">Pilih batch</option>{ws.snapshot.batches.map((b,i)=><option value={b.id} key={b.id}>Batch {i+1}</option>)}</select></label>
+ <button id="r2-add-pdf" disabled={editDisabled||!batch} onClick={()=>pdf.current?.click()}>Tambah PDF sumber</button><input hidden id="r2-pdf-input" ref={pdf} type="file" accept="application/pdf,.pdf" onChange={e=>input(e,async(s,f)=>{assert(f.size<=MAX_ENTRY,'PDF terlalu besar');const a=requireActive(),{bundle}=await s.inspect(a.id);assert(!a.quarantined&&bundle.workspace.snapshot.revision===a.workspace.snapshot.revision,'Workspace berubah; muat ulang.');const added=await appendPdf(bundle,batch,f.name,new Uint8Array(await f.arrayBuffer()));if(!added){setMessage('PDF duplikat dilewati.');return;}bundle.workspace.snapshot.revision++;await s.write(a.id,a.workspace.snapshot.revision,bundle);await refresh(s,a.id);setMessage('PDF tersimpan; seluruh halaman belum diklasifikasi.');})}/></div>
+ <ul>{ws.sources.map(s=><li key={s.hash}>{s.name} · {s.hash.slice(0,12)}</li>)}</ul>
+ {ws.legacy&&<details><summary>Riwayat versi lama (belum dipercaya)</summary><pre className="r2-claims">{ws.legacy.claims}</pre></details>}
+ <div className="row">
+ <button id="r2-download" disabled={disabled} onClick={()=>void action(async s=>{const a=requireActive(),{bundle}=await s.inspect(a.id);await offerDownload(bundle);setMessage('Unduhan ditawarkan. Periksa file di perangkat; belum ada konfirmasi simpan.');})}>Unduh .resiflow</button>
+ <button id="r2-save-as" disabled={disabled||!canPick()} onClick={()=>void action(async s=>{const a=requireActive(),handle=await pickSave(filename(a.workspace.name));const result=await saveDirect(s,a.id,handle,null,n=>confirm('Timpa file '+n+'?'));file.current={id:a.id,profile,handle,hash:result.hash};await refresh(s);setMessage('File ditulis dan checksum dibaca ulang.');})}>Simpan sebagai</button>
+ <button id="r2-save" disabled={disabled||file.current?.id!==active.id||file.current?.profile!==profile} onClick={()=>void action(async s=>{const a=requireActive(),h=file.current;assert(h&&h.id===a.id&&h.profile===profile,'Pilih file lagi');const result=await saveDirect(s,a.id,h.handle,h.hash,()=>false);h.hash=result.hash;await refresh(s);setMessage('Checkpoint file tersimpan dan diverifikasi.');})}>Simpan</button>
+ </div>
+ <p className="hint">Jika pemilih file tidak tersedia atau izin ditolak, gunakan Unduh. File checkpoint bukan bukti bahwa file tidak dipindahkan atau diubah setelahnya.</p>
+ </>}
+ <p id="r2-message" role="status" aria-live="polite">{message}</p>
+ </details>
+ </section>;
+}
