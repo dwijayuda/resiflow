@@ -2,6 +2,7 @@ import {useState,useEffect,useRef} from 'react';
 import {type Batch,type Document,type Command,type Region} from '../domain/reference';
 import {draftOf,replacePageGrid,manualClassification,type DraftRegion} from './classification';
 import {inspectRegion,inspectRegions,REVIEW_LIMITS,type Inspection} from './inspect';
+import CorpusReview from './CorpusReview';
 
 type Props={batch:Batch;disabled:boolean;load:(hash:string)=>Promise<Uint8Array>;commit:(c:Extract<Command,{kind:'classify'}>)=>Promise<void>};
 export default function DocumentReview(props:Props){
@@ -12,6 +13,7 @@ export default function DocumentReview(props:Props){
  <p>Profil otomatis belum tervalidasi dengan dokumen marketplace nyata. Kandidat bukan bukti identitas lengkap. Periksa secara manual sebelum menyimpan.</p>
  <label>Dokumen <select id="r3-document" value={doc.hash} disabled={props.disabled} onChange={e=>{if(dirty&&!confirm('Buang perubahan klasifikasi yang belum disimpan?'))return;setDirty(false);setHash(e.target.value);}}>{props.batch.documents.map((d,i)=><option key={d.hash} value={d.hash}>PDF {i+1} · {d.hash.slice(0,12)}</option>)}</select></label>
  <Editor key={props.batch.id+':'+doc.hash+':'+props.batch.rev} {...props} doc={doc} onDirty={setDirty}/>
+ <CorpusReview key={props.batch.id+':'+props.batch.rev} batch={props.batch} disabled={props.disabled} load={props.load}/>
  </details>;
 }
 function Editor({batch,doc,disabled,load,commit,onDirty}:Props&{doc:Document;onDirty:(dirty:boolean)=>void}){
