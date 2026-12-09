@@ -16,7 +16,7 @@ export function parseShipmentTruth(raw:string,sources:Document[]):ShipmentTruth{
  const x:unknown=JSON.parse(raw);exact(x,['version','source','permissionConfirmed','frozenBeforeEvaluation','profile','documents']);
  check(x.version===2&&x.profile===PROFILE_ID&&(x.source==='synthetic'||x.source==='real-anonymized')&&x.permissionConfirmed===true&&x.frozenBeforeEvaluation===true,'Profil/provenans belum dinyatakan');
  check(Array.isArray(x.documents)&&x.documents.length>=2&&x.documents.length<=100,'2–100 dokumen diperlukan');
- const hashes=new Set<string>(),cohorts=new Map<string,string>(),splits=new Set<string>();let count=0;
+ const hashes=new Set<string>(),cohorts=new Map<string,string>(),identitySplits=new Map<string,string>(),splits=new Set<string>();let count=0;
  for(const d of x.documents){
   exact(d,['hash','split','cohort','regions','shipments']);
   check(typeof d.hash==='string'&&!hashes.has(d.hash),'Dokumen duplikat');const src=sources.find(s=>s.hash===d.hash);check(src,'PDF tidak tersedia');hashes.add(d.hash);
@@ -32,6 +32,7 @@ export function parseShipmentTruth(raw:string,sources:Document[]):ShipmentTruth{
    exact(u.identity,['carrier','code']);const identity=u.identity as unknown as Identity;
    check(typeof identity.carrier==='string'&&/^[a-z][a-z0-9-]{0,31}$/.test(identity.carrier)&&typeof identity.code==='string'&&/^[A-Z0-9]{8,32}$/.test(identity.code)&&/\d/.test(identity.code),'Identitas tidak valid');
    check(!identities.has(key(identity)),'Identitas shipment duplikat');identities.add(key(identity));
+   const identityKey=key(identity);check(!identitySplits.has(identityKey)||identitySplits.get(identityKey)===d.split,'Identitas shipment muncul pada kedua split');identitySplits.set(identityKey,d.split);
    check(typeof u.eligible==='boolean'&&(!u.eligible||matchesProfile(identity)),'Shipment eligible di luar hipotesis');
    check(Array.isArray(u.regions)&&u.regions.length>0&&u.regions.every(token)&&equal(u.regions,d.regions.filter(q=>q.shipment===u.id&&q.role==='required').map(q=>q.id)),'Komponen shipment tidak lengkap');
   }
@@ -40,16 +41,21 @@ export function parseShipmentTruth(raw:string,sources:Document[]):ShipmentTruth{
  check(splits.size===2,'Development dan holdout wajib');
  return x as unknown as ShipmentTruth;
 }
-export type ShipmentCounts={documents:number;regions:number;requiredRegions:number;nonlabelRegions:number;negativeRegions:number;unsupportedRegions:number;corruptRegions:number;eligibleShipments:number;ineligibleShipments:number;exactCompleteSuggestions:number;incompleteShipments:number;wrongGroups:number;unexpectedGroups:number;unsupportedSuggestions:number;negativeSuggestions:number;automaticApprovals:number};
-export const zeroShipments=():ShipmentCounts=>({documents:0,regions:0,requiredRegions:0,nonlabelRegions:0,negativeRegions:0,unsupportedRegions:0,corruptRegions:0,eligibleShipments:0,ineligibleShipments:0,exactCompleteSuggestions:0,incompleteShipments:0,wrongGroups:0,unexpectedGroups:0,unsupportedSuggestions:0,negativeSuggestions:0,automaticApprovals:0});
+export type ShipmentCounts={documents:number;regions:number;requiredRegions:number;nonlabelRegions:number;negativeRegions:number;unsupportedRegions:number;corruptRegions:number;eligibleShipments:number;ineligibleShipments:number;eligibleRequiredRegions:number;correctRequiredRegions:number;abstainedRequiredRegions:number;wrongRequiredIdentityRegions:number;ineligibleRequiredSuggestions:number;exactCompleteSuggestions:number;incompleteShipments:number;wrongGroups:number;unexpectedGroups:number;unsupportedSuggestions:number;negativeSuggestions:number;automaticApprovals:number};
+export const zeroShipments=():ShipmentCounts=>({documents:0,regions:0,requiredRegions:0,nonlabelRegions:0,negativeRegions:0,unsupportedRegions:0,corruptRegions:0,eligibleShipments:0,ineligibleShipments:0,eligibleRequiredRegions:0,correctRequiredRegions:0,abstainedRequiredRegions:0,wrongRequiredIdentityRegions:0,ineligibleRequiredSuggestions:0,exactCompleteSuggestions:0,incompleteShipments:0,wrongGroups:0,unexpectedGroups:0,unsupportedSuggestions:0,negativeSuggestions:0,automaticApprovals:0});
 export function countShipments(d:ShipmentDoc,observed:ReadonlyMap<string,string|null>):ShipmentCounts{
  check(observed.size===d.regions.length&&d.regions.every(q=>observed.has(q.id)),'Hasil wilayah tidak lengkap');
  const c=zeroShipments();c.documents=1;c.regions=d.regions.length;
  // Predictor groups by observed candidate identity only. Ground truth is not used to create groups.
- const predicted=new Map<string,string[]>();
+ const predicted=new Map<string,string[]>(),truthOwners=new Map(d.shipments.map(u=>[u.id,u]));
  for(const q of d.regions){
   const p=observed.get(q.id)!;
   switch(q.role){case 'required':c.requiredRegions++;break;case 'nonlabel':c.nonlabelRegions++;break;case 'negative':c.negativeRegions++;break;case 'unsupported':c.unsupportedRegions++;break;case 'corrupt':c.corruptRegions++;break;}
+  if(q.role==='required'){
+   const owner=truthOwners.get(q.shipment!);check(owner,'Komponen tanpa shipment');
+   if(owner.eligible){c.eligibleRequiredRegions++;if(p===null)c.abstainedRequiredRegions++;else if(owner.identity.carrier==='spx'&&p===owner.identity.code)c.correctRequiredRegions++;else c.wrongRequiredIdentityRegions++;}
+   else if(p!==null)c.ineligibleRequiredSuggestions++;
+  }
   if(p!==null){
    check(matchesProfile({carrier:'spx',code:p}),'Kandidat di luar hipotesis');const k=key({carrier:'spx',code:p});
    predicted.set(k,[...(predicted.get(k)??[]),q.id]);
