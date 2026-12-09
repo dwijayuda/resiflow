@@ -10,7 +10,7 @@ R1 only: [draft PR #2](https://github.com/dwijayuda/resiflow/pull/2), feature/r1
 - [Threat model and review](SECURITY-THREAT-MODEL.md): local/cloud boundary, residual risks, staged mitigations, author adversarial findings. Independent reviewer sign-off not yet obtained.
 - [Dependency inventory](DEPENDENCY-LICENSES.md): all locked dependency license metadata; release-level actual asset notices remain R8.
 - src/domain/reference.ts: typed pure executable reference, not wired to existing R0 UI. src/domain/ports.ts: local and commercial contracts only.
-- tests/r1-domain.test.mjs: adversarial and bounded exhaustive confirmation/selection properties (966 combinations for 1–6 units), replay and uncertain recheck.
+- tests/r1-domain.test.mjs: adversarial and bounded exhaustive confirmation/selection properties (966 combinations for 1–6 units), replay, uncertain recheck and explicit reasoned duplicate exclusion.
 - tests/r1-oracle.test.mjs: independent bitmap algorithm compared with rectangle area/overlap validator for 2048 bounded deterministic cases. Computational cross-check is not independent human/agent architecture sign-off.
 
 ## Gate evidence
@@ -19,7 +19,7 @@ R1 only: [draft PR #2](https://github.com/dwijayuda/resiflow/pull/2), feature/r1
 | Support matrix and domain schemas | specified; supported marketplace claims remain provisional pending R3 |
 | State machine, region/component identity, reconciliation/printing | specified and executable reference candidate |
 | Invariant mapping I01–I12 | complete traceability; actual I/O proof obligations assigned to R2/R3/R4/R5/R8 |
-| Invalid transitions and property tests | candidate tests, exact-head CI must pass |
+| Invalid transitions and property tests | reference adversarial, exhaustive and independent bitmap-oracle tests; final exact-head CI in PR body |
 | Local and commercial adapter contracts | typed interfaces, no implementations |
 | Threat model and dependency license inventory | documented, commercial redistribution clearance deferred to R8 |
 | Architecture review | author adversarial review documented; separate independent reviewer sign-off pending |
