@@ -1,4 +1,6 @@
-# R6 — perangkat uji operator (belum dilaksanakan)
+# R6-H01 — perangkat uji operator (belum dilaksanakan; ditunda ke R8b)
+
+Perubahan jadwal disetujui pemilik pada PR #7 tanggal 2026-12-10. Evaluasi manusia 0/5; gabungkan tugas perangkat lunak dengan lima evaluasi fisik wajib R8b pada kandidat yang telah diizinkan. Bukan hasil lulus atau penghapusan kewajiban.
 
 ## Persiapan fasilitator
 
@@ -32,4 +34,4 @@
 | Kegagalan kritis / bantuan / friksi | |
 | Perbaikan dan hasil uji ulang exact SHA | |
 
-Gate: lima peserta nyata menyelesaikan tugas kritis secara independen, tanpa kehilangan data diam-diam, asosiasi salah, konfirmasi palsu atau cetak ulang tidak aman. Tugas dibantu dicatat terpisah dan perlu perbaikan/uji ulang bila kritis. Hasil kualitatif bukan statistik pasar. R6 tidak boleh disetujui jika data peserta tidak tersedia; hardware dan benchmark perangkat referensi tetap wajib pada R8b. Jangan commit rekaman, identitas atau file nyata.
+Gate: lima peserta nyata menyelesaikan tugas kritis secara independen, tanpa kehilangan data diam-diam, asosiasi salah, konfirmasi palsu atau cetak ulang tidak aman. Tugas dibantu dicatat terpisah dan perlu perbaikan/uji ulang bila kritis. Hasil kualitatif bukan statistik pasar. R6 dapat menerima persetujuan engineering perangkat lunak setelah CI dan tinjauan; R8b tidak boleh disetujui dan R9 tidak boleh dimulai jika data peserta R6-H01 belum tersedia. Hardware dan benchmark perangkat referensi tetap wajib pada R8b. Jangan commit rekaman, identitas atau file nyata.

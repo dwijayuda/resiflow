@@ -1,5 +1,7 @@
 # R6 bounded engineering adversarial review
 
+**Gate timing superseded by owner PR #7 amendment 2026-12-10:** R6-H01 five genuine operator evaluations are deferred to consolidated mandatory R8b, not passed. Historical review below records original checkpoint conditions; no claim of independent sign-off or stage approval. Exact final CI 48424251393 passed (132 executions); owner software acceptance still pending.
+
 Review starting head: `0b0702f46e94e94b6d8a6cb4ba29aa62b9433c49` (PR #7); accepted R5 `17069b92a8f1fc497318736c15d04dfb5b178b22`, CI 48409644852 attempt 2. This is an author/source review and actual GitHub CI evidence, not external independent sign-off. Review scope is local-product behavior. R6 remains unaccepted until exact-head automation, five genuine operator evaluations, review closure and explicit owner approval. No deployment or R7.
 
 ## Change boundary and invariant crosswalk
