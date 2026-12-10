@@ -1,6 +1,8 @@
-import {actor,admin,commit,createPreview,revoke,snapshot,touch,type Env} from './db.ts';
+import {actor,admin,commit,createPreview,revoke,snapshot,touch,listAccounts,type Env} from './db.ts';
 import {checkCsrf,csrfToken} from './auth.ts';
 import {requireValue,Rejected} from './policy.ts';
+import {prepare,start,callback} from './oidc.ts';
+import {googleProvider,type Provider} from './provider.ts';
 
 const security={'Cache-Control':'no-store','Content-Type':'application/json;charset=utf-8','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",'Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 function json(body:unknown,status=200,extra:Record<string,string>={}){return new Response(JSON.stringify(body),{status,headers:{...security,...extra}});}
@@ -12,27 +14,37 @@ async function body(request:Request):Promise<unknown>{
  const bytes=new Uint8Array(count);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));}catch{throw new Rejected(400,'invalid_request');}
 }
-const routes=new Map<string,string>([['/api/session','GET'],['/api/session/refresh','POST'],['/api/logout','POST'],['/api/admin/preview','POST'],['/api/admin/commit','POST'],['/auth/start','POST'],['/auth/callback','GET']]);
-export default {async fetch(request:Request,env:Env):Promise<Response>{
+const routes=new Map<string,string>([['/api/session','GET'],['/api/session/refresh','POST'],['/api/logout','POST'],['/api/admin/preview','POST'],['/api/admin/commit','POST'],['/api/admin/accounts','POST'],['/auth/prepare','POST'],['/auth/start','POST'],['/auth/callback','GET']]);
+export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProvider){return {async fetch(request:Request,env:Env):Promise<Response>{
  try{
   const url=new URL(request.url);requireValue(env.APP_ORIGIN&&url.origin===env.APP_ORIGIN,403,'forbidden');
   requireValue(!url.pathname.includes('%')&&!url.pathname.includes('\\')&&!url.pathname.includes('//'),404,'not_found');
   const expected=routes.get(url.pathname);requireValue(expected,404,'not_found');requireValue(expected===request.method,405,'method_not_allowed');
   requireValue(!url.search||url.pathname==='/auth/callback',400,'invalid_request');
-  // Login is deliberately disabled until the full challenge/exchange/cookie
-  // lifecycle is implemented and verified. No fake login in this entry point.
-  if(url.pathname.startsWith('/auth/'))throw new Rejected(503,'authentication_not_available');
+  if(url.pathname.startsWith('/auth/')){
+   const provider=providerFactory(env);requireValue(provider,503,'authentication_not_available');
+   if(url.pathname==='/auth/callback'){
+    const cookie=await callback(request,env,provider);
+    return new Response(null,{status:303,headers:{...security,'Location':env.APP_ORIGIN+'/','Set-Cookie':cookie}});
+   }
+   requireValue(request.headers.get('origin')===env.APP_ORIGIN&&request.headers.get('x-resiflow-auth')==='1',403,'forbidden');
+   const payload=await body(request);
+   if(url.pathname==='/auth/prepare'){const prepared=await prepare(request,env,payload);return json(prepared.value,200,prepared.cookie?{'Set-Cookie':prepared.cookie}:{});}
+   return json(await start(request,env,provider,payload));
+  }
   requireValue(env.CSRF_KEY&&/^[0-9a-f]{64}$/.test(env.CSRF_KEY),503,'configuration_unavailable');
   const a=await actor(request,env);
   if(request.method==='GET')return json({...await snapshot(a,env),csrf:await csrfToken(env.CSRF_KEY,a.token)});
   requireValue(request.headers.get('origin')===env.APP_ORIGIN,403,'forbidden');
   await checkCsrf(env.CSRF_KEY,a.token,request.headers.get('x-resiflow-csrf'));
   const payload=await body(request);
+  if(url.pathname==='/api/admin/accounts')return json(await listAccounts(env,request,a,payload));
   if(url.pathname==='/api/admin/preview')return json(await createPreview(env,a,payload));
   if(url.pathname==='/api/admin/commit')return json(await commit(env,request,a,payload));
   requireValue(payload!==null&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===0,400,'invalid_request');
   if(url.pathname==='/api/session/refresh'){await touch(env,a);const next=await actor(request,env);return json({...await snapshot(next,env),csrf:await csrfToken(env.CSRF_KEY,next.token)});}
-  if(url.pathname==='/api/logout'){await revoke(env,a);return json({revoked:true},200,{'Set-Cookie':'__Host-rf-session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0'});}
+  if(url.pathname==='/api/logout'){await revoke(env,a);return json({revoked:true}); // Revoked cookie is inert; a delayed logout response must never clear a newer login.}
   throw new Rejected(404,'not_found');
  }catch(e){if(e instanceof Rejected)return json({error:e.code},e.status);return json({error:'service_unavailable'},503);}
-}};
+}};}
+export default createWorker();

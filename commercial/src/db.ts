@@ -1,9 +1,9 @@
 import {sessionCookie,sha256} from './auth.ts';
 import {parseIntent,proposal,uuid,object,requireValue,Rejected,type Status} from './policy.ts';
-export interface Env {DB:D1Database;ASSETS?:Fetcher;APP_ORIGIN:string;AUTH_GENERATION?:string;CSRF_KEY?:string;}
-export type Actor={account_id:string;email:string|null;status:Status;paid_through:number;revision:number;admin:number;verified_auth_at:number|null;server_time:number;token:string;hash:string};
+export interface Env {DB:D1Database;ASSETS?:Fetcher;APP_ORIGIN:string;AUTH_GENERATION?:string;CSRF_KEY?:string;PKCE_KEY?:string;GOOGLE_CLIENT_ID?:string;GOOGLE_CLIENT_SECRET?:string;}
+export type Actor={account_id:string;email:string|null;status:Status;paid_through:number;revision:number;admin:number;verified_auth_at:number|null;server_time:number;browser_hash:string|null;login_flow:string|null;token:string;hash:string};
 const actorSQL=`SELECT a.id account_id,a.email,m.status,m.paid_through,m.revision,
- COALESCE(r.active,0) admin,s.verified_auth_at,unixepoch() server_time
+ COALESCE(r.active,0) admin,s.verified_auth_at,s.browser_hash,s.login_flow,unixepoch() server_time
  FROM sessions s JOIN accounts a ON a.id=s.account_id AND a.disabled=0
  JOIN memberships m ON m.account_id=a.id LEFT JOIN admin_roles r ON r.account_id=a.id
  WHERE s.token_hash=? AND s.generation=? AND s.revoked_at IS NULL
@@ -16,7 +16,7 @@ export async function actor(request:Request,env:Env):Promise<Actor>{
 }
 export function admin(a:Actor,fresh=true){requireValue(a.admin===1,403,'forbidden');if(fresh)requireValue(a.verified_auth_at!==null&&a.verified_auth_at>=a.server_time-900&&a.verified_auth_at<=a.server_time+60,403,'reauthentication_required');}
 export async function snapshot(a:Actor,env:Env){
- return {accountId:a.account_id,email:a.email,status:a.status,paidThrough:a.paid_through,revision:a.revision,serverTime:a.server_time,entitled:a.status==='active'&&a.paid_through>a.server_time,admin:a.admin===1};
+ return {accountId:a.account_id,email:a.email,status:a.status,paidThrough:a.paid_through,revision:a.revision,serverTime:a.server_time,entitled:a.status==='active'&&a.paid_through>a.server_time,admin:a.admin===1,sessionTag:a.login_flow};
 }
 export async function createPreview(env:Env,a:Actor,body:unknown){
  admin(a);const i=parseIntent(body);
@@ -59,5 +59,13 @@ export async function touch(env:Env,a:Actor){
  await env.DB.prepare(`UPDATE sessions SET last_seen=unixepoch() WHERE token_hash=? AND generation=? AND revoked_at IS NULL AND expires_at>unixepoch() AND last_seen>unixepoch()-86400 AND last_seen<=unixepoch()-300 AND EXISTS(SELECT 1 FROM accounts WHERE id=account_id AND disabled=0)`).bind(a.hash,env.AUTH_GENERATION).run();
 }
 export async function revoke(env:Env,a:Actor){
- await env.DB.prepare('UPDATE sessions SET revoked_at=unixepoch() WHERE token_hash=? AND generation=? AND revoked_at IS NULL').bind(a.hash,env.AUTH_GENERATION).run();
+ const statements=[env.DB.prepare('UPDATE sessions SET revoked_at=unixepoch() WHERE token_hash=? AND generation=? AND revoked_at IS NULL').bind(a.hash,env.AUTH_GENERATION)];
+ if(a.browser_hash)statements.push(env.DB.prepare('DELETE FROM auth_challenges WHERE browser_hash=?').bind(a.browser_hash),env.DB.prepare('DELETE FROM browser_flows WHERE browser_hash=?').bind(a.browser_hash));
+ await env.DB.batch(statements);
+}
+export async function listAccounts(env:Env,request:Request,a:Actor,payload:unknown){
+ admin(a,false);const o=object(payload,['after']);const after=o.after===null?'':uuid(o.after);
+ const rows=await env.DB.prepare('SELECT a.id accountId,a.email,m.status,m.paid_through paidThrough,m.revision,a.disabled FROM accounts a JOIN memberships m ON m.account_id=a.id WHERE a.id>? ORDER BY a.id LIMIT 51').bind(after).all<{accountId:string;email:string|null;status:Status;paidThrough:number;revision:number;disabled:number}>();
+ admin(await actor(request,env),false);const page=rows.results.slice(0,50);
+ return {accounts:page,next:rows.results.length>50?page[page.length-1].accountId:null};
 }

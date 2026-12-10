@@ -46,7 +46,7 @@ test('R7 actual local routing, no-store, own-account read, deny unknown or unaut
  expectStatus(await call('/missing-asset.js'),404);expectStatus(await call('/api'),404);expectStatus(await call('/api/session',{letter:'e'}),401);expectStatus(await call('/api/session'),401);
  expectStatus(await call('/api/session',{headers:{Cookie:token('c')+'; '+token('a')}}),401);
  const s=await call('/api/session',{letter:'c'});expectStatus(s,200);assert.equal(s.data.accountId,ids.member);assert.equal(s.data.entitled,false);assert.equal(s.headers.get('cache-control'),'no-store');assert.equal(s.headers.get('access-control-allow-origin'),null);
- assert.deepEqual(Object.keys(s.data).sort(),['accountId','admin','csrf','email','entitled','paidThrough','revision','serverTime','status'].sort());
+ assert.deepEqual(Object.keys(s.data).sort(),['accountId','admin','csrf','email','entitled','paidThrough','revision','serverTime','status','sessionTag'].sort());
  expectStatus(await call('/api/session?target='+ids.admin,{letter:'c'}),400);
  expectStatus(await call('/auth/start',{method:'POST'}),503);expectStatus(await call('/auth/callback?code=synthetic&state=synthetic'),503);
  const other=await session('f');assert.equal(other.accountId,ids.other);
@@ -99,7 +99,7 @@ test('R7 suspension preserves expiry, extension does not unsuspend, reinstatemen
  assert.equal((await session('c')).entitled,false);assert.equal((await member()).paid_through,m.paid_through);
  const p=await preview('a',a.csrf,{target:ids.member,revision:m.revision+1,action:'extend',term:'30d',paymentReference:'BANK:SYN-004'});expectStatus(p,200);expectStatus(await commit('a',a.csrf,p.data.previewId),200);assert.equal((await member()).status,'suspended');
  const i=await preview('a',a.csrf,{target:ids.member,revision:m.revision+2,action:'reinstate'});expectStatus(i,200);expectStatus(await commit('a',a.csrf,i.data.previewId),200);assert.equal((await session('c')).entitled,true);
- const c=await session('c'),logout=await post('/api/logout','c',c.csrf,{});expectStatus(logout,200);assert.match(logout.headers.get('set-cookie'),/HttpOnly/);expectStatus(await call('/api/session',{letter:'c'}),401);
+ const c=await session('c'),logout=await post('/api/logout','c',c.csrf,{});expectStatus(logout,200);assert.equal(logout.headers.get('set-cookie'),null);expectStatus(await call('/api/session',{letter:'c'}),401);
 });
 test('R7 actual JOSE verification in workerd with signed synthetic Google-shaped claims',async()=>{
  const {privateKey,publicKey}=await generateKeyPair('RS256'),jwk={...await exportJWK(publicKey),kid:'synthetic-key',alg:'RS256',use:'sig'},nonce='n'.repeat(43),now=seedTime;
