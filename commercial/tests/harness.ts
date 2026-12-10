@@ -32,6 +32,19 @@ export default {async fetch(request:Request,env:Env){
    const {id}=await request.json() as {id:string};
    await env.DB.prepare('UPDATE membership_previews SET basis=unixepoch()-121,expires_at=unixepoch()-1 WHERE id=?').bind(id).run();return json({ok:true});
   }
+  if(u.pathname==='/__r7_test/guard-command'){
+   // Bypass HTTP prechecks ONLY in the isolated harness to prove DB write-boundary guards.
+   const {operationId,previewId,letter}=await request.json() as {operationId:string;previewId:string;letter:string};
+   if(!['a','d'].includes(letter))return json({error:'fixture_only'},400);
+   try{await env.DB.prepare('INSERT INTO membership_commands(operation_id,preview_id,token_hash,generation) VALUES(?,?,?,?)').bind(operationId,previewId,await sha256(letter.repeat(64)),generation).run();return json({committed:true});}catch{return json({rejected:true},409);}
+  }
+  if(u.pathname==='/__r7_test/late-failure'){
+   // Synthetic trigger forces an abort AFTER receipt insertion, during membership update.
+   await env.DB.prepare("CREATE TRIGGER synthetic_late_abort BEFORE UPDATE ON memberships BEGIN SELECT RAISE(ABORT,'synthetic_late_failure'); END").run();return json({ok:true});
+  }
+  if(u.pathname==='/__r7_test/clear-late-failure'){
+   await env.DB.prepare('DROP TRIGGER synthetic_late_abort').run();return json({ok:true});
+  }
   if(u.pathname==='/__r7_test/verify'){
    const p=await request.json() as {token:string;jwks:JSONWebKeySet;nonce:string;now:number};
    try{return json(await verifyGoogleIdToken(p.token,createLocalJWKSet(p.jwks),'synthetic-client',p.nonce,p.now));}catch{return json({error:'invalid_identity'},401);}

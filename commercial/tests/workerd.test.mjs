@@ -40,6 +40,9 @@ after(async()=>{if(child&&child.exitCode===null){child.kill('SIGTERM');await Pro
 test('R7 actual local routing, no-store, own-account read, deny unknown or unauthorized',async()=>{
  const root=await fetch(origin+'/',{redirect:'manual'});assert.equal(root.status,200);assert.equal(await root.text(),await readFile('../dist/index.html','utf8'));
  const literal=await fetch(origin+'/index.html',{redirect:'manual'});console.log('R7_STATIC_INDEX_STATUS '+literal.status);assert.ok([200,301,302,307,308].includes(literal.status));
+ // Actual canonical URL serves exactly the digested index bytes without redirects.
+ const canonical=await fetch(origin+'/',{redirect:'error',credentials:'omit'});assert.equal(canonical.status,200);assert.equal(await canonical.text(),await readFile('../dist/index.html','utf8'));
+ const sw=await readFile('../dist/sw.js','utf8');assert.match(sw,/path==='\/index\.html'\?'\/':path/);assert.ok(sw.includes("redirect:'error'")&&sw.includes("credentials:'omit'")&&sw.includes('integrity'));
  expectStatus(await call('/missing-asset.js'),404);expectStatus(await call('/api'),404);expectStatus(await call('/api/session',{letter:'e'}),401);expectStatus(await call('/api/session'),401);
  expectStatus(await call('/api/session',{headers:{Cookie:token('c')+'; '+token('a')}}),401);
  const s=await call('/api/session',{letter:'c'});expectStatus(s,200);assert.equal(s.data.accountId,ids.member);assert.equal(s.data.entitled,false);assert.equal(s.headers.get('cache-control'),'no-store');assert.equal(s.headers.get('access-control-allow-origin'),null);
@@ -81,7 +84,14 @@ test('R7 concurrent previews, late constraint rollback, stale preview and role r
  let state=await fixture('inspect');assert.equal(state.receipts.length,3);assert.equal(state.inbox[0].n,0);assert.equal(state.memberships.find(x=>x.account_id===ids.member).revision+state.memberships.find(x=>x.account_id===ids.other).revision,3);
  const m=await member(),expired=await preview('a',a.csrf,{target:ids.member,revision:m.revision,action:'suspend'});expectStatus(expired,200);await fixture('expire-preview',{id:expired.data.previewId});expectStatus(await commit('a',a.csrf,expired.data.previewId),409);
  const revoked=await preview('d',d.csrf,{target:ids.member,revision:m.revision,action:'suspend'});expectStatus(revoked,200);await fixture('revoke-role');expectStatus(await commit('d',d.csrf,revoked.data.previewId),403);
+ expectStatus(await call('/__r7_test/guard-command',{method:'POST',headers:{'x-local-test':'synthetic-fixture-only'},body:{operationId:randomUUID(),previewId:revoked.data.previewId,letter:'d'}}),409);
  state=await fixture('inspect');assert.equal(state.receipts.length,3);assert.equal((await member()).revision,m.revision);
+});
+test('R7 actual D1 abort after receipt insertion rolls back audit, revision and inbox',async()=>{
+ const a=await session('a'),m=await member(),before=await fixture('inspect');
+ const p=await preview('a',a.csrf,{target:ids.member,revision:m.revision,action:'extend',term:'30d',paymentReference:'BANK:SYN-LATE-ABORT'});expectStatus(p,200);await fixture('late-failure');
+ try{const r=await commit('a',a.csrf,p.data.previewId);assert.ok([409,503].includes(r.status));const after=await fixture('inspect');assert.deepEqual(after,before);}
+ finally{await fixture('clear-late-failure');}
 });
 test('R7 suspension preserves expiry, extension does not unsuspend, reinstatement and logout',async()=>{
  const a=await session('a'),m=await member();

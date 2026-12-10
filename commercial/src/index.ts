@@ -10,7 +10,7 @@ async function body(request:Request):Promise<unknown>{
  const reader=request.body?.getReader();requireValue(reader);let count=0;const chunks:Uint8Array[]=[];
  try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>4096){await reader.cancel();throw new Rejected(413,'body_too_large');}chunks.push(value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(count);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
- try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new Rejected(400,'invalid_request');}
+ try{return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));}catch{throw new Rejected(400,'invalid_request');}
 }
 const routes=new Map<string,string>([['/api/session','GET'],['/api/session/refresh','POST'],['/api/logout','POST'],['/api/admin/preview','POST'],['/api/admin/commit','POST'],['/auth/start','POST'],['/auth/callback','GET']]);
 export default {async fetch(request:Request,env:Env):Promise<Response>{
