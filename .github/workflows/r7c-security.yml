@@ -1,0 +1,75 @@
+name: R7c local security verification
+on:
+  pull_request:
+    branches: [feature/r7-cloudflare-membership]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: r7c-security-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+jobs:
+  security:
+    if: github.event.pull_request.head.ref == 'feature/r7c-staging-preflight' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Assert exact head and committed locks; no cloud credentials
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "${{ github.event.pull_request.base.sha }}" = c1ddb8c93a8fe9abc9c9c2a6e4ba2953010fe45f
+          test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${CLOUDFLARE_ACCOUNT_ID:-}${GOOGLE_CLIENT_SECRET:-}"
+          git ls-files --error-unmatch package-lock.json commercial/package-lock.json commercial/staging/package-lock.json
+      - name: Install exact dependencies and verify lock integrity
+        id: install
+        run: |
+          npm ci --no-audit --no-fund
+          (cd commercial && npm ci --no-audit --no-fund)
+          (cd commercial/staging && npm ci --no-audit --no-fund)
+          git diff --exit-code -- package-lock.json commercial/package-lock.json commercial/staging/package-lock.json
+      - name: Audit pinned runtime dependencies
+        run: |
+          (cd commercial && npm audit --audit-level=high)
+          (cd commercial/staging && npm audit --audit-level=moderate)
+      - name: Typecheck Worker, security extension and test harness
+        if: always() && steps.install.outcome == 'success'
+        working-directory: commercial
+        run: npm run check
+      - name: Build both original and commercial browser artifacts
+        id: assets
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          npm run build
+          npm run build:commercial
+      - name: Original actual local workerd/D1, OIDC, recovery and policy tests plus new dependency graph
+        if: always() && steps.assets.outcome == 'success'
+        working-directory: commercial
+        shell: bash
+        run: |
+          shopt -s nullglob
+          suite=()
+          for path in tests/*.test.mjs; do
+            if [[ "$path" != "tests/browser.test.mjs" ]]; then suite+=("$path"); fi
+          done
+          test -f tests/browser.test.mjs
+          test "${#suite[@]}" -gt 0
+          node --experimental-strip-types --test --test-concurrency=1 --test-timeout=240000 "${suite[@]}" staging/dependencies.test.mjs
+      - name: Install actual Chromium and OS dependencies
+        id: browser
+        if: always() && steps.assets.outcome == 'success'
+        run: npx playwright install --with-deps chromium
+      - name: Original commercial browser and actual staging WebAuthn security browser suite
+        if: always() && steps.assets.outcome == 'success' && steps.browser.outcome == 'success'
+        working-directory: commercial
+        run: node --experimental-strip-types --test --test-concurrency=1 --test-timeout=300000 tests/browser.test.mjs staging/security-browser.test.mjs

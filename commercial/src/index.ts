@@ -1,4 +1,4 @@
-import {actor,admin,commit,createPreview,revoke,snapshot,touch,listAccounts,type Env} from './db.ts';
+import {actor,admin,commit,createPreview,revoke,snapshot,touch,listAccounts,type Env,type Actor} from './db.ts';
 import {checkCsrf,csrfToken} from './auth.ts';
 import {requireValue,Rejected} from './policy.ts';
 import {prepare,start,callback,cancel} from './oidc.ts';
@@ -15,16 +15,19 @@ async function body(request:Request):Promise<unknown>{
  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));}catch{throw new Rejected(400,'invalid_request');}
 }
 const routes=new Map<string,string>([['/api/session','GET'],['/api/session/refresh','POST'],['/api/logout','POST'],['/api/admin/preview','POST'],['/api/admin/commit','POST'],['/api/admin/accounts','POST'],['/auth/prepare','POST'],['/auth/cancel','POST'],['/auth/start','POST'],['/auth/callback','GET']]);
-export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProvider){return {async fetch(request:Request,env:Env):Promise<Response>{
+export type SecurityExtension={before:(env:Env)=>Promise<void>;routes:ReadonlyMap<string,string>;handle:(path:string,env:Env,a:Actor,payload:unknown)=>Promise<unknown>};
+export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProvider,extension?:SecurityExtension){return {async fetch(request:Request,env:Env):Promise<Response>{
  let callbackNavigation=false;
  try{
   const url=new URL(request.url);requireValue(env.APP_ORIGIN&&url.origin===env.APP_ORIGIN,403,'forbidden');
   requireValue(!url.pathname.includes('%')&&!url.pathname.includes('\\')&&!url.pathname.includes('//'),404,'not_found');
-  const expected=routes.get(url.pathname);requireValue(expected,404,'not_found');requireValue(expected===request.method,405,'method_not_allowed');
+  const expected=routes.get(url.pathname)??extension?.routes.get(url.pathname);requireValue(expected,404,'not_found');requireValue(expected===request.method,405,'method_not_allowed');
   callbackNavigation=url.pathname==='/auth/callback'&&request.headers.get('sec-fetch-mode')==='navigate';
   requireValue(!url.search||url.pathname==='/auth/callback',400,'invalid_request');
   requireValue(env.RATE_LIMIT,503,'configuration_unavailable');
   requireValue((await env.RATE_LIMIT.limit({key:'route:'+url.pathname})).success,429,'rate_limited');
+  if(extension)await extension.before(env);
+  else requireValue(!(await env.DB.prepare('SELECT id FROM staging_policy WHERE id=1').first()),503,'configuration_unavailable');
   if(url.pathname.startsWith('/auth/')){
    const provider=providerFactory(env);requireValue(provider,503,'authentication_not_available');
    if(url.pathname==='/auth/callback'){
@@ -44,6 +47,7 @@ export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProv
   requireValue(request.headers.get('origin')===env.APP_ORIGIN,403,'forbidden');
   await checkCsrf(env.CSRF_KEY,a.token,request.headers.get('x-resiflow-csrf'));
   const payload=await body(request);
+  if(extension?.routes.has(url.pathname))return json(await extension.handle(url.pathname,env,a,payload));
   if(url.pathname==='/api/admin/accounts')return json(await listAccounts(env,request,a,payload));
   if(url.pathname==='/api/admin/preview')return json(await createPreview(env,a,payload));
   if(url.pathname==='/api/admin/commit')return json(await commit(env,request,a,payload));

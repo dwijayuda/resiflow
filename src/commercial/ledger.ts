@@ -2,7 +2,7 @@ import {empty,selectAccount,logout,logoutConfirmed,beginRefresh,finishRefresh,ob
 import {UUID} from '../../commercial/src/policy.ts';
 const KEY='resiflow-r7-commercial-v1',LOCK=KEY,ENV='commercial-v1',HEX=/^[0-9a-f]{64}$/;
 const wall=()=>Math.floor(Date.now()/1000);
-type Session={accountId:string;email:string|null;status:'active'|'inactive'|'suspended';paidThrough:number;revision:number;serverTime:number;entitled:boolean;admin:boolean;csrf:string;sessionTag:string};
+type Session={accountId:string;email:string|null;status:'active'|'inactive'|'suspended';paidThrough:number;revision:number;serverTime:number;entitled:boolean;admin:boolean;csrf:string;sessionTag:string;stepUpRequired?:boolean};
 type Pending={flowId:string;expires:number};
 type PendingLogout={accountId:string;sessionTag:string};
 export type Ledger={version:1;origin:string;instance:string;state:Entitlement;sessionTag:string|null;known:string[];pending:Pending|null;revocation:PendingLogout|null;cancelFlow:string|null};
@@ -49,7 +49,7 @@ async function request(path:string,method:'GET'|'POST'='GET',data:unknown={},hea
 }
 function session(r:Reply):Session|null{
  if(r.kind!=='ok'||!r.data||typeof r.data!=='object'||Array.isArray(r.data))return null;const x=r.data as Session;
- if(!uid(x.accountId)||!tag(x.sessionTag)||!tag(x.csrf)||!(x.email===null||typeof x.email==='string'&&x.email.length<=254)||typeof x.admin!=='boolean'||!['active','inactive','suspended'].includes(x.status)||![x.paidThrough,x.revision,x.serverTime].every(int)||typeof x.entitled!=='boolean'||x.entitled!==(x.status==='active'&&x.paidThrough>x.serverTime)||x.status==='inactive'&&x.paidThrough!==0)return null;
+ if(!uid(x.accountId)||!tag(x.sessionTag)||!tag(x.csrf)||!(x.email===null||typeof x.email==='string'&&x.email.length<=254)||typeof x.admin!=='boolean'||(x.stepUpRequired!==undefined&&typeof x.stepUpRequired!=='boolean')||!['active','inactive','suspended'].includes(x.status)||![x.paidThrough,x.revision,x.serverTime].every(int)||typeof x.entitled!=='boolean'||x.entitled!==(x.status==='active'&&x.paidThrough>x.serverTime)||x.status==='inactive'&&x.paidThrough!==0)return null;
  return x;
 }
 export async function completeLogin():Promise<void>{
@@ -87,7 +87,7 @@ export async function login():Promise<void>{
   const u=new URL(v.authorizationUrl),isGoogle=u.origin==='https://accounts.google.com'&&u.pathname==='/o/oauth2/v2/auth';
   // Local HTTP navigation is permitted only on the local loopback origin,
   // not a synthetic identity implementation or an entitlement bypass.
-  const local=location.hostname==='127.0.0.1'&&u.origin==='http://127.0.0.2:8788'&&u.pathname==='/authorize';
+  const local=(location.hostname==='127.0.0.1'||location.origin==='http://localhost:8787')&&u.origin==='http://127.0.0.2:8788'&&u.pathname==='/authorize';
   if(!isGoogle&&!local)throw Error('Penyedia identitas tidak valid');
   persist({...l,pending:{flowId:v.flowId,expires:wall()+300}});return u.toString();});
  location.assign(destination);
@@ -114,7 +114,7 @@ export async function signOut():Promise<void>{
   l=persist({...l,state:logout(l.state,!!prior||!!cancelFlow),sessionTag:null,pending:null,revocation:prior,cancelFlow});if(prior)await revokePending(l);else if(cancelFlow)await cancelPending(l);});
 }
 export async function retryLogout(){await locked(async()=>{const l=ledger();if(l.revocation)await revokePending(l);else if(l.cancelFlow)await cancelPending(l);});}
-export async function adminRequest(path:'/api/admin/accounts'|'/api/admin/preview'|'/api/admin/commit',payload:unknown){
+export async function adminRequest(path:'/api/admin/accounts'|'/api/admin/preview'|'/api/admin/commit'|'/api/admin/stepup/start'|'/api/admin/stepup/finish',payload:unknown){
  // Never use local admin cache for authorization. Hold the commercial
  // transition lock for the bounded request to avoid sending a different session.
  return locked(async()=>{const l=ledger();if(!l.state.accountId||!l.sessionTag||l.revocation||l.pending)throw Error('Masuk diperlukan');

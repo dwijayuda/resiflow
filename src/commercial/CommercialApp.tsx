@@ -3,17 +3,18 @@ import WorkspacePanel from '../workspace/WorkspacePanel';
 import {WorkspaceStore} from '../workspace/store';
 import OfflineStatus from '../product/OfflineStatus';
 import {accountProfile,allowed,assertPaid,paidCommit,readLedger,observeMembership,tickClock,completeLogin,refreshMembership,login,signOut,retryLogout,getOnlineSession,adminRequest,type Ledger} from './ledger';
+import {stepUp} from './stepup';
 type Account={accountId:string;email:string|null;status:string;paidThrough:number;revision:number;disabled:number};
 type Preview={previewId:string;target:string;oldStatus:string;newStatus:string;oldPaidThrough:number;newPaidThrough:number;expiresAt:number};
 const date=(s:number)=>s?new Date(s*1000).toLocaleString('id-ID',{timeZone:'UTC'})+' UTC':'—';
-function AdminPanel(){
+function AdminPanel({stepUpRequired}:{stepUpRequired:boolean}){
  const [accounts,setAccounts]=useState<Account[]>([]),[cursor,setCursor]=useState<string|null>(null),[target,setTarget]=useState(''),[action,setAction]=useState<'extend'|'suspend'|'reinstate'>('extend'),[term,setTerm]=useState<'30d'|'12m'>('30d'),[reference,setReference]=useState(''),[preview,setPreview]=useState<Preview|null>(null),[operation,setOperation]=useState(''),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');
  const run=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);try{await fn();}catch(e){setMsg(e instanceof Error?e.message:'Permintaan gagal');}finally{setBusy(false);}};
  const load=async(after:string|null)=>{const r=await adminRequest('/api/admin/accounts',{after}) as {accounts:Account[];next:string|null};setAccounts(r.accounts);setCursor(r.next);setTarget('');setPreview(null);setOperation('');setMsg('Daftar akun dibaca dari server.');};
  const reset=()=>{setPreview(null);setOperation('');};
  const selected=accounts.find(x=>x.accountId===target);
  return <section aria-label="Administrasi keanggotaan" className="r6-intro"><h2>Administrasi keanggotaan</h2><p>Verifikasi transfer di luar aplikasi. Pratinjau tidak menyimpan pembayaran. Operasi memerlukan autentikasi terbaru yang diverifikasi server.</p>
- <button id="r7-admin-load" disabled={busy} onClick={()=>void run(()=>load(null))}>Muat akun</button> <button disabled={busy||!cursor} onClick={()=>void run(()=>load(cursor))}>Halaman berikut</button>
+ {stepUpRequired&&<button id="r7c-admin-stepup" disabled={busy} onClick={()=>void run(async()=>{await stepUp();reset();setMsg('Autentikasi admin terverifikasi.');})}>Verifikasi admin dengan passkey</button>} <button id="r7-admin-load" disabled={busy} onClick={()=>void run(()=>load(null))}>Muat akun</button> <button disabled={busy||!cursor} onClick={()=>void run(()=>load(cursor))}>Halaman berikut</button>
  <label>Akun <select id="r7-admin-target" value={target} disabled={busy} onChange={e=>{setTarget(e.target.value);reset();}}><option value="">Pilih akun</option>{accounts.map(a=><option key={a.accountId} value={a.accountId} disabled={a.disabled!==0}>{a.email??a.accountId} · {a.status} · revisi {a.revision}</option>)}</select></label>
  {selected&&<p>Aktif sampai {date(selected.paidThrough)}.</p>}
  <label>Tindakan <select id="r7-admin-action" disabled={busy} value={action} onChange={e=>{setAction(e.target.value as typeof action);reset();}}><option value="extend">Perpanjang (pembayaran diverifikasi)</option><option value="suspend">Tangguhkan</option><option value="reinstate">Aktifkan kembali (belum kedaluwarsa)</option></select></label>
@@ -23,10 +24,10 @@ function AdminPanel(){
  <p id="r7-admin-status" role="status">{msg}</p></section>;
 }
 export default function CommercialApp(){
- const [ledger,setLedger]=useState<Ledger|null>(()=>{try{return readLedger();}catch{return null;}}),[profile,setProfile]=useState(()=>{try{const id=readLedger()?.state.accountId;return id?accountProfile(id):'local';}catch{return 'local';}}),[safe,setSafe]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('Memeriksa status lokal…'),[admin,setAdmin]=useState(false),[email,setEmail]=useState<string|null>(null),[recovery,setRecovery]=useState<string[]>([]);
+ const [ledger,setLedger]=useState<Ledger|null>(()=>{try{return readLedger();}catch{return null;}}),[profile,setProfile]=useState(()=>{try{const id=readLedger()?.state.accountId;return id?accountProfile(id):'local';}catch{return 'local';}}),[safe,setSafe]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('Memeriksa status lokal…'),[admin,setAdmin]=useState(false),[stepUpRequired,setStepUpRequired]=useState(false),[email,setEmail]=useState<string|null>(null),[recovery,setRecovery]=useState<string[]>([]);
  const sync=useCallback(()=>{try{setLedger(readLedger());}catch{setLedger(null);setMessage('Status akun tidak dapat dibaca; pemulihan lokal tetap tersedia.');}},[]);
  const safeChange=useCallback((value:boolean)=>{setSafe(value);if(value)void WorkspaceStore.recoveryProfiles().then(setRecovery).catch(()=>{});},[]);
- const refresh=useCallback(async()=>{await completeLogin();const s=await refreshMembership();setAdmin(!!s?.admin);setEmail(s?.email??null);sync();},[sync]);
+ const refresh=useCallback(async()=>{await completeLogin();const s=await refreshMembership();setAdmin(!!s?.admin);setStepUpRequired(s?.stepUpRequired===true);setEmail(s?.email??null);sync();},[sync]);
  useEffect(()=>{let live=true;const failed=location.hash==='#r7-auth-failed';if(failed)history.replaceState(history.state,'',location.pathname+location.search);const initial=async()=>{try{await retryLogout();await refresh();if(live)setMessage(failed?'Masuk tidak berhasil. Coba lagi atau batalkan proses masuk. Data lokal tetap tersedia.':'Status lokal diperiksa.');}catch{if(live)setMessage('Koneksi atau penyimpanan akun tidak tersedia.');}finally{sync();}};void initial();
  const off=observeMembership(sync),online=()=>void refresh().catch(()=>sync());
  window.addEventListener('online',online);const timer=window.setInterval(()=>void tickClock().catch(()=>sync()),5000);
@@ -49,7 +50,7 @@ export default function CommercialApp(){
  <label>Ruang kerja <select id="r7-profile" value={profile} disabled={!safe||busy} onChange={e=>switchProfile(e.target.value)}><option value="local">Data lokal lama (pemulihan)</option>{[...new Set([...(ledger?.known??[]).map(accountProfile),...recovery.filter(p=>p!=='local'),...(profile!=='local'?[profile]:[])])].map(p=><option key={p} value={p}>{p===scope?'Akun aktif':'Pemulihan lokal '+p.slice(0,17)}</option>)}</select></label>
  {scope&&scope!==profile&&<button id="r7-open-account" disabled={!safe||busy} onClick={()=>switchProfile(scope)}>Buka ruang akun</button>}
  <p>Untuk memindahkan data lama ke akun aktif, ekspor .resiflow lalu buka salinan secara eksplisit. Riwayat lama tetap dikarantina; tidak ada pemindahan otomatis.</p>
- </section>{admin&&active&&<AdminPanel key={active}/>}<OfflineStatus/>
+ </section>{admin&&active&&<AdminPanel key={active} stepUpRequired={stepUpRequired}/>}<OfflineStatus/>
  <WorkspacePanel key={profile} access={{profile,paid,assertNew:()=>assertPaid(profile),commit:fn=>paidCommit(profile,fn),onSafeChange:safeChange}}/>
  </main><footer className="foot">ResiFlow · Simpan cadangan .resiflow secara berkala.</footer></>;
 }
