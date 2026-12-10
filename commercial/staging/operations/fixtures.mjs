@@ -1,0 +1,17 @@
+// Fixed synthetic values only; never actual deployment settings.
+import {readFile} from 'node:fs/promises';
+import {parentSha,digest} from './core.mjs';
+import {snapshotDigest,authorityDigest} from './recovery.mjs';
+export const admin='00000000-0000-4000-8000-000000000011',member='00000000-0000-4000-8000-000000000012';
+export const inert=JSON.parse(await readFile(new URL('../../wrangler.staging.json.example',import.meta.url),'utf8'));
+export const plan=()=>({parent:parentSha,approvalRef:'SYNTHETIC-review-only',accountId:'1'.repeat(32),origin:'https://resiflow-stage.example.invalid',worker:'resiflow-r7c-stage',database:'resiflow-r7c-database',databaseId:'00000000-0000-4000-8000-000000000021',restoreDatabase:'resiflow-r7c-disposable',restoreDatabaseId:'00000000-0000-4000-8000-000000000022',rateNamespace:'999001',perimeter:{policy:'public-nonpersonal-shell-app-allowlist',shellApproved:true,accountEndpointsRestricted:true,alternateRoutesReviewed:true,automaticDeployDisabled:true},inventory:{workers:['resiflow-production'],databaseNames:['resiflow-production'],databaseIds:['00000000-0000-4000-8000-000000000099'],origins:['https://production.example.invalid'],rateNamespaces:['999099'],reviewed:true},budget:{plan:'free',maxWorkerRequests:1000,maxD1RowsRead:10000,maxD1RowsWritten:1000,maxD1StorageBytes:10000000,cpuMs:10,maxExtraSpendCents:0,workerSpendLimitCents:0,workerSpendLimitConfirmed:false,stopOperatorReady:true}});
+export function active(p=plan()){
+ const c=structuredClone(inert);Object.assign(c,{name:p.worker,account_id:p.accountId});c.routes[0].pattern=new URL(p.origin).hostname;c.vars.APP_ORIGIN=p.origin;Object.assign(c.d1_databases[0],{database_name:p.database,database_id:p.databaseId});c.ratelimits[0].namespace_id=p.rateNamespace;if(p.budget.plan==='paid')c.limits={cpu_ms:p.budget.cpuMs,subrequests:50};return c;
+}
+export function recoveryFixture(){
+ const p=plan(),t=1800000000;
+ const snapshot={accounts:[{id:admin,issuer:'https://accounts.google.com',subject:'synthetic-owner',email:null,disabled:0,created_at:t},{id:member,issuer:'https://accounts.google.com',subject:'synthetic-member',email:null,disabled:0,created_at:t}],memberships:[{account_id:admin,status:'inactive',paid_through:0,revision:0},{account_id:member,status:'active',paid_through:t+2592000,revision:1}],membership_ops:[{operation_id:'00000000-0000-4000-8000-000000000013',preview_id:'00000000-0000-4000-8000-000000000014',actor:admin,target:member,action:'extend',term:'30d',payment_reference:'BANK:OPS-001',reason:'verified-payment',previous_revision:0,new_revision:1,previous_status:'inactive',new_status:'active',previous_expiry:0,new_expiry:t+2592000,committed_at:t}]};
+ const authority={sourceDatabaseId:p.databaseId,origin:p.origin,snapshotSha256:snapshotDigest(snapshot),revision:digest('synthetic-authority-revision'),audience:[{subject:'synthetic-owner',enabled:1},{subject:'synthetic-member',enabled:0}],roles:[{account_id:admin,active:1}],retiredCredentialIds:['r'.repeat(43),'s'.repeat(43)],credentialInventoryComplete:true};
+ const approval={sourceDatabaseId:p.databaseId,targetDatabaseId:p.restoreDatabaseId,latestSnapshotSha256:snapshotDigest(snapshot),latestAuthoritySha256:authorityDigest(authority,snapshot,p),oldGenerationSha256:digest('synthetic-old-generation'),newGenerationSha256:digest('synthetic-new-generation'),sourceQuiesced:true,targetEmpty:true,targetDetached:true,targetDisposable:true,reviewRef:p.approvalRef};
+ return {p,snapshot,authority,approval};
+}
