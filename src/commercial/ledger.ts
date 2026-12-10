@@ -87,7 +87,7 @@ export async function login():Promise<void>{
   const u=new URL(v.authorizationUrl),isGoogle=u.origin==='https://accounts.google.com'&&u.pathname==='/o/oauth2/v2/auth';
   // Local HTTP navigation is permitted only on the local loopback origin,
   // not a synthetic identity implementation or an entitlement bypass.
-  const local=location.hostname==='127.0.0.1'&&u.origin==='http://127.0.0.2:8788'&&u.pathname==='/authorize';
+  const local=(location.hostname==='127.0.0.1'||location.origin==='http://localhost:8787')&&u.origin==='http://127.0.0.2:8788'&&u.pathname==='/authorize';
   if(!isGoogle&&!local)throw Error('Penyedia identitas tidak valid');
   persist({...l,pending:{flowId:v.flowId,expires:wall()+300}});return u.toString();});
  location.assign(destination);

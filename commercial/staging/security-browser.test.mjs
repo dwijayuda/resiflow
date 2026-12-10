@@ -23,7 +23,7 @@ async function request(page,path,data){
 }
 async function login(page,who,ok=true){
  await page.goto(APP+'/');await expect(page.locator('#r7-login')).toBeEnabled({timeout:30000});await page.locator('#r7-login').click();
- await page.waitForURL(PROVIDER+'/authorize?*');await page.locator('#'+who).click();
+ try{await page.waitForURL(PROVIDER+'/authorize?*');}catch(e){const message=await page.locator('#r7-message').textContent().catch(()=>null);const known=['Penyedia identitas tidak valid','Masuk tidak tersedia. Coba lagi.','Masuk tidak tersedia. Sambungkan kembali.','Respons masuk tidak valid'];console.log('R7C_LOGIN_PHASE '+(known.includes(message)?message:'other-ui-state'));throw e;}await page.locator('#'+who).click();
  await page.waitForURL(u=>u.origin===APP&&u.pathname==='/');
  if(ok){await expect(page.locator('#r7-logout')).toBeEnabled({timeout:30000});await expect(page.locator('#r7-refresh')).toBeEnabled({timeout:30000});assert.equal((await request(page,'/api/session')).status,200);}
  else{await expect(page.locator('#r7-message')).toContainText('Masuk tidak berhasil',{timeout:30000});assert.equal((await request(page,'/api/session')).status,401);}
