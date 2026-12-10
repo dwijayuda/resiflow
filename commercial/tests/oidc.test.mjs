@@ -10,7 +10,7 @@ class Browser{
  async call(path,method='GET',body={},extra={}){
   const headers={...extra};if(this.cookies.size)headers.Cookie=[...this.cookies].map(([k,v])=>k+'='+v).join('; ');
   if(method==='POST'){headers.Origin=APP;headers['Content-Type']='application/json';}
-  const r=await fetch(APP+path,{method,headers,body:method==='POST'?JSON.stringify(body):undefined,redirect:'manual'});
+  const r=await fetch(APP+path,{method,headers,body:method==='POST'?JSON.stringify(body):undefined,redirect:'manual',signal:AbortSignal.timeout(15000)});
   for(const raw of r.headers.getSetCookie()){const [pair]=raw.split(';'),i=pair.indexOf('=');this.cookies.set(pair.slice(0,i),pair.slice(i+1));}
   const text=await r.text();let data;try{data=JSON.parse(text);}catch{data=text;}
   return {status:r.status,data,headers:r.headers};
@@ -21,9 +21,9 @@ class Browser{
   assert.match(s.data.authorizationUrl,new RegExp('^'+PROVIDER+'/authorize'));assert.match(s.data.flowId,/^[0-9a-f]{64}$/);return s.data;
  }
  async provider(flow,subject){
-  const page=await fetch(flow.authorizationUrl);assert.equal(page.status,200);
+  const page=await fetch(flow.authorizationUrl,{signal:AbortSignal.timeout(15000)});assert.equal(page.status,200);
   const html=await page.text(),m=html.match(new RegExp('id="'+subject+'" href="([^"]+)"'));assert.ok(m);
-  const approved=await fetch(PROVIDER+m[1].replaceAll('&amp;','&'),{redirect:'manual'});assert.equal(approved.status,303);
+  const approved=await fetch(PROVIDER+m[1].replaceAll('&amp;','&'),{redirect:'manual',signal:AbortSignal.timeout(15000)});assert.equal(approved.status,303);
   const u=new URL(approved.headers.get('location'));assert.equal(u.origin,APP);return u.pathname+u.search;
  }
  async login(subject){

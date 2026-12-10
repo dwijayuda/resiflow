@@ -16,7 +16,7 @@ const token=l=>'__Host-rf-session='+l.repeat(64);
 const call=async(path,{method='GET',letter,csrf,body,originHeader=origin,headers={},redirect='manual'}={})=>{
  const h={...headers};if(letter)h.Cookie=token(letter);if(csrf)h['X-Resiflow-CSRF']=csrf;
  if(method==='POST'){h.Origin=originHeader;h['Content-Type']='application/json';}
- const r=await fetch(origin+path,{method,headers:h,body:method==='POST'?JSON.stringify(body??{}):undefined,redirect});
+ const r=await fetch(origin+path,{method,headers:h,body:method==='POST'?JSON.stringify(body??{}):undefined,redirect,signal:AbortSignal.timeout(15000)});
  let data;const text=await r.text();try{data=JSON.parse(text);}catch{data=text;}
  return {status:r.status,data,headers:r.headers};
 };
@@ -32,7 +32,7 @@ before(async()=>{
  execFileSync(cli,['d1','migrations','apply','DB','--local','--persist-to',dir,'--config',config],{env,stdio:'inherit',timeout:60000});
  child=spawn(cli,['dev','--local','--ip','127.0.0.1','--port','8787','--persist-to',dir,'--config',config],{env,stdio:['ignore','pipe','pipe']});
  for(const s of [child.stdout,child.stderr])s.on('data',b=>{output=(output+b.toString()).slice(-12000);});
- let ready=false;for(let i=0;i<100;i++){if(child.exitCode!==null)break;try{const r=await fetch(origin+'/api/session');if(r.status===401){ready=true;break;}}catch{}await delay(250);}
+ let ready=false;for(let i=0;i<100;i++){if(child.exitCode!==null)break;try{const r=await fetch(origin+'/api/session',{signal:AbortSignal.timeout(1000)});if(r.status===401){ready=true;break;}}catch{}await delay(250);}
  assert.ok(ready,'local workerd did not start: '+output);const seed=await fixture('seed');ids=seed.ids;seedTime=seed.now;
  console.log('R7_LOCAL_RUNTIME actual wrangler dev/workerd with isolated migrated D1; synthetic fixtures only');
 });
@@ -111,4 +111,8 @@ test('R7 actual JOSE verification in workerd with signed synthetic Google-shaped
  for(const wrong of [{iss:'https://evil.invalid'},{aud:'wrong'},{aud:['synthetic-client','other']},{azp:'other'},{nonce:'wrong'},{exp:now-1},{iat:now-3600},{auth_time:now+1000}])expectStatus(await verify(await sign(wrong)),401);
  expectStatus(await verify(await sign({}, {kid:'unknown'})),401);
  const parts=(await sign()).split('.');parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1);expectStatus(await verify(parts.join('.')),401);
+});
+
+test('R7 local rate limiter bounds anonymous route abuse without exposing account data',async()=>{
+ let limited=0;for(let i=0;i<130;i++){const r=await call('/api/session');assert.ok([401,429].includes(r.status));if(r.status===429)limited++;}assert.ok(limited>0,'local rate limiter did not reject any request');console.log('R7_RATE_LIMIT '+limited+' rejected synthetic requests; not a hosted global quota');
 });

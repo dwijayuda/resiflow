@@ -1,7 +1,7 @@
 import {actor,admin,commit,createPreview,revoke,snapshot,touch,listAccounts,type Env} from './db.ts';
 import {checkCsrf,csrfToken} from './auth.ts';
 import {requireValue,Rejected} from './policy.ts';
-import {prepare,start,callback} from './oidc.ts';
+import {prepare,start,callback,cancel} from './oidc.ts';
 import {googleProvider,type Provider} from './provider.ts';
 
 const security={'Cache-Control':'no-store','Content-Type':'application/json;charset=utf-8','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",'Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
@@ -9,18 +9,20 @@ function json(body:unknown,status=200,extra:Record<string,string>={}){return new
 async function body(request:Request):Promise<unknown>{
  requireValue(request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()==='application/json',415,'unsupported_media_type');
  const length=request.headers.get('content-length');if(length!==null)requireValue(/^\d+$/.test(length)&&Number(length)<=4096,413,'body_too_large');
- const reader=request.body?.getReader();requireValue(reader);let count=0;const chunks:Uint8Array[]=[];
- try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>4096){await reader.cancel();throw new Rejected(413,'body_too_large');}chunks.push(value);}}finally{reader.releaseLock();}
+ const reader=request.body?.getReader();requireValue(reader);let count=0;const chunks:Uint8Array[]=[];let timedOut=false;const timeout=setTimeout(()=>{timedOut=true;void reader.cancel().catch(()=>{});},5000);
+ try{while(true){const {done,value}=await reader.read();if(timedOut)throw new Rejected(408,'request_timeout');if(done)break;count+=value.byteLength;if(count>4096){await reader.cancel();throw new Rejected(413,'body_too_large');}chunks.push(value);}}finally{clearTimeout(timeout);reader.releaseLock();}
  const bytes=new Uint8Array(count);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes));}catch{throw new Rejected(400,'invalid_request');}
 }
-const routes=new Map<string,string>([['/api/session','GET'],['/api/session/refresh','POST'],['/api/logout','POST'],['/api/admin/preview','POST'],['/api/admin/commit','POST'],['/api/admin/accounts','POST'],['/auth/prepare','POST'],['/auth/start','POST'],['/auth/callback','GET']]);
+const routes=new Map<string,string>([['/api/session','GET'],['/api/session/refresh','POST'],['/api/logout','POST'],['/api/admin/preview','POST'],['/api/admin/commit','POST'],['/api/admin/accounts','POST'],['/auth/prepare','POST'],['/auth/cancel','POST'],['/auth/start','POST'],['/auth/callback','GET']]);
 export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProvider){return {async fetch(request:Request,env:Env):Promise<Response>{
  try{
   const url=new URL(request.url);requireValue(env.APP_ORIGIN&&url.origin===env.APP_ORIGIN,403,'forbidden');
   requireValue(!url.pathname.includes('%')&&!url.pathname.includes('\\')&&!url.pathname.includes('//'),404,'not_found');
   const expected=routes.get(url.pathname);requireValue(expected,404,'not_found');requireValue(expected===request.method,405,'method_not_allowed');
   requireValue(!url.search||url.pathname==='/auth/callback',400,'invalid_request');
+  requireValue(env.RATE_LIMIT,503,'configuration_unavailable');
+  requireValue((await env.RATE_LIMIT.limit({key:'route:'+url.pathname})).success,429,'rate_limited');
   if(url.pathname.startsWith('/auth/')){
    const provider=providerFactory(env);requireValue(provider,503,'authentication_not_available');
    if(url.pathname==='/auth/callback'){
@@ -30,10 +32,12 @@ export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProv
    requireValue(request.headers.get('origin')===env.APP_ORIGIN&&request.headers.get('x-resiflow-auth')==='1',403,'forbidden');
    const payload=await body(request);
    if(url.pathname==='/auth/prepare'){const prepared=await prepare(request,env,payload);return json(prepared.value,200,prepared.cookie?{'Set-Cookie':prepared.cookie}:{});}
+   if(url.pathname==='/auth/cancel')return json(await cancel(request,env,payload));
    return json(await start(request,env,provider,payload));
   }
   requireValue(env.CSRF_KEY&&/^[0-9a-f]{64}$/.test(env.CSRF_KEY),503,'configuration_unavailable');
   const a=await actor(request,env);
+  requireValue((await env.RATE_LIMIT.limit({key:'actor:'+a.account_id+':'+url.pathname})).success,429,'rate_limited');
   if(request.method==='GET')return json({...await snapshot(a,env),csrf:await csrfToken(env.CSRF_KEY,a.token)});
   requireValue(request.headers.get('origin')===env.APP_ORIGIN,403,'forbidden');
   await checkCsrf(env.CSRF_KEY,a.token,request.headers.get('x-resiflow-csrf'));

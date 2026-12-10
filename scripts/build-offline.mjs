@@ -3,7 +3,8 @@ import {readdir,readFile,mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {deflateSync} from 'node:zlib';
 import {join} from 'node:path';
-const root=new URL('../dist/',import.meta.url);
+const mode=process.argv[2];if(mode!==undefined&&mode!=='commercial')throw Error('Unknown build mode');
+const root=new URL(mode==='commercial'?'../dist-commercial/':'../dist/',import.meta.url);
 const digest=b=>createHash('sha256').update(b).digest('base64');
 function crc32(b){let c=0xffffffff;for(const v of b){c^=v;for(let i=0;i<8;i++)c=(c>>>1)^(0xedb88320&-(c&1));}return (c^0xffffffff)>>>0;}
 function chunk(type,data){const tag=Buffer.from(type),head=Buffer.alloc(8),tail=Buffer.alloc(4);head.writeUInt32BE(data.length);tag.copy(head,4);tail.writeUInt32BE(crc32(Buffer.concat([tag,data])));return Buffer.concat([head,data,tail]);}

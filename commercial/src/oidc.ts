@@ -67,3 +67,8 @@ export async function callback(request:Request,env:Env,provider:Provider){
  try{await env.DB.prepare('INSERT INTO login_commands(state_hash,browser_hash,generation,token_hash,prior_token_hash,new_account,subject,email,verified_auth_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(stateHash,browserHash,c.generation,tokenHash,row.prior_token_hash,crypto.randomUUID(),identity.subject,identity.email,identity.verifiedAuthAt).run();}catch(e){if(/login_guard|account_disabled/i.test(String(e)))throw new Rejected(401,'invalid_challenge');throw e;}
  return secureCookie('__Host-rf-session',token,604800);
 }
+
+export async function cancel(request:Request,env:Env,payload:unknown){
+ origin(request,env);const o=object(payload,['flowId']);requireValue(typeof o.flowId==='string'&&/^[0-9a-f]{64}$/.test(o.flowId));const flow=o.flowId,c=config(env),browser=cookie(request,browserName)!;await checkCsrf(c.csrf,'browser:'+browser,request.headers.get('x-resiflow-csrf'));const hash=await sha256(browser);
+ await env.DB.batch([env.DB.prepare('DELETE FROM auth_challenges WHERE browser_hash=? AND state_hash=?').bind(hash,flow),env.DB.prepare('DELETE FROM browser_flows WHERE browser_hash=? AND state_hash=?').bind(hash,flow),env.DB.prepare('UPDATE sessions SET revoked_at=unixepoch() WHERE browser_hash=? AND login_flow=? AND generation=? AND revoked_at IS NULL').bind(hash,flow,c.generation)]);return {cancelled:true};
+}

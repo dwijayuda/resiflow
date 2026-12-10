@@ -1,6 +1,6 @@
 import {sessionCookie,sha256} from './auth.ts';
 import {parseIntent,proposal,uuid,object,requireValue,Rejected,type Status} from './policy.ts';
-export interface Env {DB:D1Database;ASSETS?:Fetcher;APP_ORIGIN:string;AUTH_GENERATION?:string;CSRF_KEY?:string;PKCE_KEY?:string;GOOGLE_CLIENT_ID?:string;GOOGLE_CLIENT_SECRET?:string;}
+export interface Env {DB:D1Database;ASSETS?:Fetcher;APP_ORIGIN:string;AUTH_GENERATION?:string;CSRF_KEY?:string;PKCE_KEY?:string;RATE_LIMIT?:RateLimit;GOOGLE_CLIENT_ID?:string;GOOGLE_CLIENT_SECRET?:string;}
 export type Actor={account_id:string;email:string|null;status:Status;paid_through:number;revision:number;admin:number;verified_auth_at:number|null;server_time:number;browser_hash:string|null;login_flow:string|null;token:string;hash:string};
 const actorSQL=`SELECT a.id account_id,a.email,m.status,m.paid_through,m.revision,
  COALESCE(r.active,0) admin,s.verified_auth_at,s.browser_hash,s.login_flow,unixepoch() server_time
@@ -25,6 +25,7 @@ export async function createPreview(env:Env,a:Actor,body:unknown){
  requireValue(m,404,'not_found');const p=proposal(m,i,m.now),id=crypto.randomUUID();
  if(i.paymentReference){const used=await env.DB.prepare('SELECT 1 used FROM membership_ops WHERE payment_reference=?').bind(i.paymentReference).first();requireValue(!used,409,'payment_reference_used');}
  // Bound expiry; only server constructs preview. The commit trigger repeats all authority and CAS checks.
+ await env.DB.prepare('DELETE FROM membership_previews WHERE id IN(SELECT id FROM membership_previews WHERE expires_at<=unixepoch() LIMIT 100)').run();
  await env.DB.prepare(`INSERT INTO membership_previews(id,actor,target,token_hash,generation,action,term,payment_reference,reason,expected_revision,old_status,old_expiry,new_status,new_expiry,basis,expires_at)
  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,a.account_id,i.target,a.hash,env.AUTH_GENERATION,i.action,i.term??null,i.paymentReference??null,p.reason,i.revision,m.status,m.paid_through,p.status,p.paidThrough,m.now,m.now+120).run();
  return {previewId:id,target:i.target,action:i.action,revision:i.revision,oldStatus:m.status,oldPaidThrough:m.paid_through,newStatus:p.status,newPaidThrough:p.paidThrough,basis:m.now,expiresAt:m.now+120};
@@ -59,8 +60,9 @@ export async function touch(env:Env,a:Actor){
  await env.DB.prepare(`UPDATE sessions SET last_seen=unixepoch() WHERE token_hash=? AND generation=? AND revoked_at IS NULL AND expires_at>unixepoch() AND last_seen>unixepoch()-86400 AND last_seen<=unixepoch()-300 AND EXISTS(SELECT 1 FROM accounts WHERE id=account_id AND disabled=0)`).bind(a.hash,env.AUTH_GENERATION).run();
 }
 export async function revoke(env:Env,a:Actor){
- const statements=[env.DB.prepare('UPDATE sessions SET revoked_at=unixepoch() WHERE token_hash=? AND generation=? AND revoked_at IS NULL').bind(a.hash,env.AUTH_GENERATION)];
- if(a.browser_hash)statements.push(env.DB.prepare('DELETE FROM auth_challenges WHERE browser_hash=?').bind(a.browser_hash),env.DB.prepare('DELETE FROM browser_flows WHERE browser_hash=?').bind(a.browser_hash));
+ const statements:D1PreparedStatement[]=[];
+ if(a.browser_hash)for(const table of ['auth_challenges','browser_flows'])statements.push(env.DB.prepare('DELETE FROM '+table+' WHERE browser_hash=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND generation=? AND revoked_at IS NULL)').bind(a.browser_hash,a.hash,env.AUTH_GENERATION));
+ statements.push(env.DB.prepare('UPDATE sessions SET revoked_at=unixepoch() WHERE token_hash=? AND generation=? AND revoked_at IS NULL').bind(a.hash,env.AUTH_GENERATION));
  await env.DB.batch(statements);
 }
 export async function listAccounts(env:Env,request:Request,a:Actor,payload:unknown){

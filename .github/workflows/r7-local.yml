@@ -6,12 +6,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: resiflow-r7-${{ github.event.pull_request.number }}
+  group: resiflow-r7-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 jobs:
   local:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     env:
       CI: 'true'
       WRANGLER_SEND_METRICS: 'false'
@@ -51,7 +51,9 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-      - name: Actual local workerd/D1 and policy tests
+          npm run build:commercial
+          npx playwright install --with-deps chromium
+      - name: Actual local workerd/D1, OIDC and commercial browser tests
         if: always() && steps.assets.outcome == 'success'
         working-directory: commercial
         run: npm test
