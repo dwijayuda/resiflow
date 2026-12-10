@@ -2,7 +2,7 @@ import {empty,selectAccount,logout,logoutConfirmed,beginRefresh,finishRefresh,ob
 import {UUID} from '../../commercial/src/policy.ts';
 const KEY='resiflow-r7-commercial-v1',LOCK=KEY,ENV='commercial-v1',HEX=/^[0-9a-f]{64}$/;
 const wall=()=>Math.floor(Date.now()/1000);
-type Session={accountId:string;email:string|null;status:'active'|'inactive'|'suspended';paidThrough:number;revision:number;serverTime:number;entitled:boolean;admin:boolean;csrf:string;sessionTag:string};
+type Session={accountId:string;email:string|null;status:'active'|'inactive'|'suspended';paidThrough:number;revision:number;serverTime:number;entitled:boolean;admin:boolean;csrf:string;sessionTag:string;stepUpRequired?:boolean};
 type Pending={flowId:string;expires:number};
 type PendingLogout={accountId:string;sessionTag:string};
 export type Ledger={version:1;origin:string;instance:string;state:Entitlement;sessionTag:string|null;known:string[];pending:Pending|null;revocation:PendingLogout|null;cancelFlow:string|null};
@@ -114,7 +114,7 @@ export async function signOut():Promise<void>{
   l=persist({...l,state:logout(l.state,!!prior||!!cancelFlow),sessionTag:null,pending:null,revocation:prior,cancelFlow});if(prior)await revokePending(l);else if(cancelFlow)await cancelPending(l);});
 }
 export async function retryLogout(){await locked(async()=>{const l=ledger();if(l.revocation)await revokePending(l);else if(l.cancelFlow)await cancelPending(l);});}
-export async function adminRequest(path:'/api/admin/accounts'|'/api/admin/preview'|'/api/admin/commit',payload:unknown){
+export async function adminRequest(path:'/api/admin/accounts'|'/api/admin/preview'|'/api/admin/commit'|'/api/admin/stepup/start'|'/api/admin/stepup/finish',payload:unknown){
  // Never use local admin cache for authorization. Hold the commercial
  // transition lock for the bounded request to avoid sending a different session.
  return locked(async()=>{const l=ledger();if(!l.state.accountId||!l.sessionTag||l.revocation||l.pending)throw Error('Masuk diperlukan');

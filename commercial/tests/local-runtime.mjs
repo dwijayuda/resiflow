@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {syntheticProvider,APP} from './synthetic-provider.mjs';
-export async function startLocal(config='wrangler.oidc-test.jsonc'){
+export async function startLocal(config='wrangler.oidc-test.jsonc',initialSql=null){
  const env={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'};
  for(const key of Object.keys(env))if(/^CLOUDFLARE_|^CF_API_/.test(key))delete env[key];
  const dir=await mkdtemp(join(tmpdir(),'rf-r7-oidc-')),cli=resolve('node_modules/.bin/wrangler');let child,provider,output='';
@@ -12,6 +12,7 @@ export async function startLocal(config='wrangler.oidc-test.jsonc'){
  try{
   provider=await syntheticProvider();
   execFileSync(cli,['d1','migrations','apply','DB','--local','--persist-to',dir,'--config',config],{env,stdio:'inherit',timeout:60000});
+  if(initialSql)execFileSync(cli,['d1','execute','DB','--local','--persist-to',dir,'--config',config,'--command',initialSql],{env,stdio:'inherit',timeout:60000});
   child=spawn(cli,['dev','--local','--ip','127.0.0.1','--port','8787','--persist-to',dir,'--config',config,'--config','wrangler.provider-test.jsonc'],{env,stdio:['ignore','pipe','pipe']});
   for(const s of [child.stdout,child.stderr])s.on('data',b=>{output=(output+b.toString()).slice(-16000);});
   let ready=false;for(let i=0;i<120;i++){if(child.exitCode!==null)break;try{if((await fetch(APP+'/api/session',{signal:AbortSignal.timeout(1000)})).status===401){ready=true;break;}}catch{}await delay(250);}

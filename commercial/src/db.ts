@@ -1,27 +1,30 @@
 import {sessionCookie,sha256} from './auth.ts';
 import {parseIntent,proposal,uuid,object,requireValue,Rejected,type Status} from './policy.ts';
 export interface Env {DB:D1Database;ASSETS?:Fetcher;APP_ORIGIN:string;AUTH_GENERATION?:string;CSRF_KEY?:string;PKCE_KEY?:string;RATE_LIMIT?:RateLimit;GOOGLE_CLIENT_ID?:string;GOOGLE_CLIENT_SECRET?:string;}
-export type Actor={account_id:string;email:string|null;status:Status;paid_through:number;revision:number;admin:number;verified_auth_at:number|null;server_time:number;browser_hash:string|null;login_flow:string|null;token:string;hash:string};
+export type Actor={account_id:string;email:string|null;status:Status;paid_through:number;revision:number;admin:number;verified_auth_at:number|null;server_time:number;staging:number;stepup_at:number|null;browser_hash:string|null;login_flow:string|null;token:string;hash:string};
 const actorSQL=`SELECT a.id account_id,a.email,m.status,m.paid_through,m.revision,
- COALESCE(r.active,0) admin,s.verified_auth_at,s.browser_hash,s.login_flow,unixepoch() server_time
+ COALESCE(r.active,0) admin,s.verified_auth_at,s.browser_hash,s.login_flow,unixepoch() server_time,
+ EXISTS(SELECT 1 FROM staging_policy) staging,
+ (SELECT f.verified_at FROM staging_fresh_proof f WHERE f.token_hash=s.token_hash AND f.account_id=s.account_id AND f.generation=s.generation) stepup_at
  FROM sessions s JOIN accounts a ON a.id=s.account_id AND a.disabled=0
  JOIN memberships m ON m.account_id=a.id LEFT JOIN admin_roles r ON r.account_id=a.id
  WHERE s.token_hash=? AND s.generation=? AND s.revoked_at IS NULL
- AND s.expires_at>unixepoch() AND s.last_seen>unixepoch()-86400`;
+ AND s.expires_at>unixepoch() AND s.last_seen>unixepoch()-86400
+ AND (NOT EXISTS(SELECT 1 FROM staging_policy) OR EXISTS(SELECT 1 FROM staging_audience q WHERE q.subject=a.subject AND q.enabled=1))`;
 export async function actor(request:Request,env:Env):Promise<Actor>{
  requireValue(env.AUTH_GENERATION&&/^[a-zA-Z0-9_-]{16,128}$/.test(env.AUTH_GENERATION),503,'configuration_unavailable');
  const token=sessionCookie(request),hash=await sha256(token);
  const row=await env.DB.prepare(actorSQL).bind(hash,env.AUTH_GENERATION).first<Omit<Actor,'token'|'hash'>>();
  requireValue(row,401,'unauthenticated');return {...row,token,hash};
 }
-export function admin(a:Actor,fresh=true){requireValue(a.admin===1,403,'forbidden');if(fresh)requireValue(a.verified_auth_at!==null&&a.verified_auth_at>=a.server_time-900&&a.verified_auth_at<=a.server_time+60,403,'reauthentication_required');}
+export function admin(a:Actor,fresh=true){requireValue(a.admin===1,403,'forbidden');if(fresh){if(a.staging===1)requireValue(a.stepup_at!==null&&a.stepup_at<=a.server_time&&a.stepup_at>a.server_time-900,403,'stepup_required');else requireValue(a.verified_auth_at!==null&&a.verified_auth_at>=a.server_time-900&&a.verified_auth_at<=a.server_time+60,403,'reauthentication_required');}}
 export async function snapshot(a:Actor,env:Env){
- return {accountId:a.account_id,email:a.email,status:a.status,paidThrough:a.paid_through,revision:a.revision,serverTime:a.server_time,entitled:a.status==='active'&&a.paid_through>a.server_time,admin:a.admin===1,sessionTag:a.login_flow};
+ return {accountId:a.account_id,email:a.email,status:a.status,paidThrough:a.paid_through,revision:a.revision,serverTime:a.server_time,entitled:a.status==='active'&&a.paid_through>a.server_time,admin:a.admin===1,sessionTag:a.login_flow,...(a.staging===1?{stepUpRequired:a.admin===1}:{})};
 }
 export async function createPreview(env:Env,a:Actor,body:unknown){
  admin(a);const i=parseIntent(body);
  // Read target at primary. This preview does not authorize a later write.
- const m=await env.DB.prepare('SELECT m.status,m.paid_through,m.revision,unixepoch() now FROM memberships m JOIN accounts t ON t.id=m.account_id AND t.disabled=0 WHERE m.account_id=?').bind(i.target).first<{status:Status;paid_through:number;revision:number;now:number}>();
+ const m=await env.DB.prepare('SELECT m.status,m.paid_through,m.revision,unixepoch() now FROM memberships m JOIN accounts t ON t.id=m.account_id AND t.disabled=0 WHERE m.account_id=? AND (NOT EXISTS(SELECT 1 FROM staging_policy) OR EXISTS(SELECT 1 FROM staging_audience q WHERE q.subject=t.subject AND q.enabled=1))').bind(i.target).first<{status:Status;paid_through:number;revision:number;now:number}>();
  requireValue(m,404,'not_found');const p=proposal(m,i,m.now),id=crypto.randomUUID();
  if(i.paymentReference){const used=await env.DB.prepare('SELECT 1 used FROM membership_ops WHERE payment_reference=?').bind(i.paymentReference).first();requireValue(!used,409,'payment_reference_used');}
  // Bound expiry; only server constructs preview. The commit trigger repeats all authority and CAS checks.
@@ -66,8 +69,8 @@ export async function revoke(env:Env,a:Actor){
  await env.DB.batch(statements);
 }
 export async function listAccounts(env:Env,request:Request,a:Actor,payload:unknown){
- admin(a,false);const o=object(payload,['after']);const after=o.after===null?'':uuid(o.after);
- const rows=await env.DB.prepare('SELECT a.id accountId,a.email,m.status,m.paid_through paidThrough,m.revision,a.disabled FROM accounts a JOIN memberships m ON m.account_id=a.id WHERE a.id>? ORDER BY a.id LIMIT 51').bind(after).all<{accountId:string;email:string|null;status:Status;paidThrough:number;revision:number;disabled:number}>();
- admin(await actor(request,env),false);const page=rows.results.slice(0,50);
+ admin(a,a.staging===1);const o=object(payload,['after']);const after=o.after===null?'':uuid(o.after);
+ const rows=await env.DB.prepare('SELECT a.id accountId,a.email,m.status,m.paid_through paidThrough,m.revision,a.disabled FROM accounts a JOIN memberships m ON m.account_id=a.id WHERE a.id>? AND (NOT EXISTS(SELECT 1 FROM staging_policy) OR EXISTS(SELECT 1 FROM staging_audience q WHERE q.subject=a.subject AND q.enabled=1)) ORDER BY a.id LIMIT 51').bind(after).all<{accountId:string;email:string|null;status:Status;paidThrough:number;revision:number;disabled:number}>();
+ const latest=await actor(request,env);admin(latest,latest.staging===1);const page=rows.results.slice(0,50);
  return {accounts:page,next:rows.results.length>50?page[page.length-1].accountId:null};
 }
