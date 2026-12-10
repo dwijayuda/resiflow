@@ -1,0 +1,33 @@
+name: R7c local security verification
+on:
+  pull_request:
+    branches: [feature/r7-cloudflare-membership]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: r7c-security-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+jobs:
+  security:
+    if: github.event.pull_request.head.ref == 'feature/r7c-staging-preflight' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Resolve metadata only; require reviewed committed lock
+        working-directory: commercial/staging
+        run: |
+          test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${CLOUDFLARE_ACCOUNT_ID:-}"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          echo 'R7C_LOCK_BEGIN'
+          base64 -w 100 package-lock.json
+          echo 'R7C_LOCK_END'
+          git ls-files --error-unmatch package-lock.json
+          git diff --exit-code -- package-lock.json
