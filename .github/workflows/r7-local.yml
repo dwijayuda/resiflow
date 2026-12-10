@@ -29,30 +29,29 @@ jobs:
           test -z "${CLOUDFLARE_API_TOKEN:-}"
           test -z "${CLOUDFLARE_API_KEY:-}"
           test -z "${CLOUDFLARE_ACCOUNT_ID:-}"
-      - name: Bootstrap lock only (not acceptance)
-        id: bootstrap
-        if: hashFiles('commercial/package-lock.json') == ''
-        working-directory: commercial
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          git hash-object package-lock.json
-          node -e "const s=require('fs').readFileSync('package-lock.json','utf8');const l=s.split('\n');for(let i=0;i<l.length;i++)console.log('R7_LOCK '+i+' '+JSON.stringify(l[i]));console.log('R7_LOCK_END '+l.length)"
-      - uses: actions/upload-artifact@v4
-        if: hashFiles('commercial/package-lock.json') != '' && steps.bootstrap.outcome == 'success'
-        with:
-          name: r7-lock-bootstrap
-          path: commercial/package-lock.json
       - name: Require reviewed committed dependency lock
         run: git ls-files --error-unmatch commercial/package-lock.json
       - name: Install pinned local dependencies
+        id: install
         working-directory: commercial
         run: |
           npm ci --no-audit --no-fund
           git diff --exit-code -- package-lock.json
           npx --no-install wrangler --version
-          npm audit --audit-level=high
-      - name: Check Worker types and local tests
+      - name: Audit pinned Worker dependencies
         working-directory: commercial
+        run: npm audit --audit-level=high
+      - name: Typecheck Worker source
+        if: always() && steps.install.outcome == 'success'
+        working-directory: commercial
+        run: npm run check
+      - name: Build inherited static app for actual local routing tests
+        id: assets
+        if: always() && steps.install.outcome == 'success'
         run: |
-          npm run check
-          npm test
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Actual local workerd/D1 and policy tests
+        if: always() && steps.assets.outcome == 'success'
+        working-directory: commercial
+        run: npm test
