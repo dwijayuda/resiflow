@@ -5,8 +5,8 @@ const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toSt
 async function digest(v:string){return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
 type Flow={state:string;nonce:string;challenge:string};
 const requests=new Map<string,Flow>(),codes=new Map<string,Flow&{subject:string}>();
-let exchanges=0,privacyFailures=0,jwksRequests=0,lastToken='none',lastStage='none';
-const subjects=['member','admin','other','disabled','stale','badnonce','denied','unavailable'];
+let exchanges=0,privacyFailures=0,jwksRequests=0,redirects=0,redirectArrivals=0,lastToken='none',lastStage='none';
+const subjects=['member','admin','other','disabled','stale','badnonce','denied','unavailable','redirect'];
 async function generate(){const {privateKey,publicKey}=await generateKeyPair('RS256');return {privateKey,jwk:{...await exportJWK(publicKey),kid:'synthetic-provider-key',alg:'RS256',use:'sig'}};}
 let signing:ReturnType<typeof generate>|undefined;
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
@@ -15,7 +15,8 @@ const redirect=(u:string)=>new Response(null,{status:303,headers:{...headers,Loc
 export default {async fetch(req:Request){
  try{
   const u=new URL(req.url);if(req.headers.has('cookie')||req.headers.has('authorization')){privacyFailures++;return json(400,{error:'unexpected_credentials'});}
-  if(req.method==='GET'&&u.pathname==='/stats')return json(200,{exchanges,privacyFailures,jwksRequests,lastToken,lastStage});
+  if(req.method==='GET'&&u.pathname==='/stats')return json(200,{exchanges,privacyFailures,jwksRequests,redirects,redirectArrivals,lastToken,lastStage});
+  if(u.pathname==='/redirect-sink'){redirectArrivals++;return json(500,{error:'redirect_should_not_be_followed'});}
   if(req.method==='GET'&&u.pathname==='/jwks'){jwksRequests++;lastStage='jwks-key';const keys=await(signing??=generate());lastStage='jwks-ok';return json(200,{keys:[keys.jwk]});}
   if(req.method==='GET'&&u.pathname==='/authorize'){
    const p=u.searchParams;
@@ -40,6 +41,7 @@ export default {async fetch(req:Request){
    if(lastToken!=='validated')return json(400,{error:'invalid_grant'});
    if(!flow)return json(400,{error:'invalid_grant'});
    if(flow.subject==='unavailable'){lastToken='synthetic-outage';return json(503,{error:'synthetic_outage'});}
+   if(flow.subject==='redirect'){redirects++;lastToken='synthetic-redirect';return new Response(null,{status:307,headers:{...headers,Location:PROVIDER+'/redirect-sink'}});}
    lastToken='generate-key';const keys=await(signing??=generate()),now=Math.floor(Date.now()/1000),subject=flow.subject==='stale'?'admin':flow.subject;
    lastToken='sign-token';const token=await new SignJWT({iss:'https://accounts.google.com',aud:CLIENT,sub:'synthetic-'+subject,nonce:flow.subject==='badnonce'?'wrong':flow.nonce,iat:now,exp:now+300,auth_time:flow.subject==='stale'?now-1800:now,email:subject+'@example.invalid',email_verified:true}).setProtectedHeader({alg:'RS256',kid:keys.jwk.kid}).sign(keys.privateKey);
    lastToken='ok';return json(200,{id_token:token,access_token:'synthetic-discarded',token_type:'Bearer',expires_in:300});

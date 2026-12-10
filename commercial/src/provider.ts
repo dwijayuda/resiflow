@@ -10,8 +10,11 @@ async function boundedJson(url:string,init:RequestInit,transport:Transport,phase
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
  let stage='transport',status:number|null=null;
  try{
-  const response=await transport(url,{...init,redirect:'error',signal:controller.signal});
-  status=response.status;stage='http-status';requireValue(response.ok,503,'provider_unavailable');
+  // Workerd before compatibility date 2026-12-22 rejects redirect:'error'
+  // unless explicitly opted in. Manual mode never follows a redirect; reject
+  // every non-2xx (and any unexpected followed response) before reading body.
+  const response=await transport(url,{...init,redirect:'manual',signal:controller.signal});
+  status=response.status;stage='http-status';requireValue(response.ok&&!response.redirected,503,'provider_unavailable');
   stage='content-type';requireValue(response.headers.get('content-type')?.toLowerCase().includes('application/json'),503,'provider_unavailable');
   stage='body-reader';
   const reader=response.body?.getReader();requireValue(reader,503,'provider_unavailable');let n=0;const chunks:Uint8Array[]=[];

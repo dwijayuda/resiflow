@@ -57,3 +57,6 @@ R7 follow-up prepares allowlisted local D1 recovery rehearsal and receipt reconc
 Actual 3ed73dd local 48458989121: 18 pass/6 fail. Provider 503 persists through local service binding; added bounded synthetic phase/status evidence and explicit OAuth form string encoding, no secret logging. New CI must prove exchange and downstream browser work. Recovery and entitlement additions pending actual evidence.
 
 83e0039 actual CI 48459704498 infrastructure failure (Ubuntu 26.04 missing font packages during Playwright install); no new tests executed. R7-local runner pinned to Ubuntu 24.04, nonbrowser suite independent of actual required Chromium install, all original tests retained. No inherited CI changes.
+
+
+41c4dfa2 local 48459919917: 20/27 successes, 7 failures (pre-transport OIDC/three browser sign-in tests and npm optional tooling inventory). Actual inherited 48459919952 all 8 lanes, 132 successes, one intentional skip covered separately. Local D1 recovery rehearsal passed. Official compatibility date explains unsupported redirect:error before request sent; replace with manual + explicit status/redirect rejection, add runtime reproduction and 307 no-follow regression. Verify pinned optional tooling provenance plus independent production Worker graph rather than confuse npm listing with runtime reachability. Fresh exact-head acceptance required; no R7c.

@@ -33,6 +33,11 @@ class Browser{
   const s=await this.call('/api/session');assert.equal(s.status,200);assert.equal(s.data.sessionTag,flow.flowId);return {flow,path,session:s.data};
  }
 }
+test('R7 pinned workerd reproduces unsupported redirect mode before transport and accepts manual mode',async()=>{
+ const r=await fetch(APP+'/__r7_provider/compat',{headers:{'x-r7-provider-bridge':'local-synthetic-only'},signal:AbortSignal.timeout(10000)});
+ assert.equal(r.status,200);const evidence=await r.json();assert.deepEqual(evidence,{constructorRejected:true,fetchRejected:true,manualStatus:200});
+ console.log('R7_REDIRECT_COMPAT '+JSON.stringify(evidence));
+});
 test('R7 full OIDC browser-bound code, S256 exchange, signed token and session rotation in local D1',async()=>{
  const b=new Browser(),login=await b.login('member');assert.equal(login.session.accountId,ids.member);assert.equal(login.session.entitled,false);assert.equal(login.session.admin,false);
  const old=b.cookies.get('__Host-rf-session');assert.equal((await b.call(login.path)).status,401);
@@ -66,4 +71,12 @@ test('R7 logout cancels an outstanding login, no stale response cookie clearing'
  const r=await b.call('/api/logout','POST',{}, {'x-resiflow-csrf':s.csrf});assert.equal(r.status,200);assert.equal(r.headers.get('set-cookie'),null);
  assert.equal((await b.call(path)).status,401);assert.equal((await b.call('/api/session')).status,401);
  const next=(await b.login('other')).session;assert.equal(next.accountId,ids.other);
+});
+
+test('R7 token redirect rejected with no credential forwarding, no JWKS or session issuance',async()=>{
+ const b=new Browser(),flow=await b.start(),path=await b.provider(flow,'redirect'),before=await runtime.provider.stats();
+ const r=await b.call(path);assert.equal(r.status,503,JSON.stringify(r.data));assert.equal(r.data.error,'provider_unavailable');assert.equal(r.headers.get('set-cookie'),null);
+ const after=await runtime.provider.stats();assert.equal(after.exchanges,before.exchanges+1);assert.equal(after.redirects,before.redirects+1);assert.equal(after.redirectArrivals,before.redirectArrivals);assert.equal(after.jwksRequests,before.jwksRequests);assert.equal(after.privacyFailures,0);
+ assert.equal((await b.call('/api/session')).status,401);assert.equal((await b.call(path)).status,401);
+ console.log('R7_REDIRECT_REJECT 307 token redirect rejected; zero arrivals at destination, no JWKS, no session');
 });
