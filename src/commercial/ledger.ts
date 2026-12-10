@@ -53,23 +53,25 @@ function session(r:Reply):Session|null{
  return x;
 }
 export async function completeLogin():Promise<void>{
- const capture=await locked(()=>{const l=ledger();if(!l.pending)return null;if(l.pending.expires<wall()){persist({...l,pending:null});return null;}return {instance:l.instance,generation:l.state.generation,flow:l.pending.flowId};});
+ const capture=await locked(()=>{const l=ledger();if(!l.pending)return null;if(l.pending.expires<wall()){persist({...l,pending:null});return null;}return {instance:l.instance,generation:l.state.generation,flow:l.pending.flowId,startedWall:wall()};});
  if(!capture)return;
  const r=await request('/api/session'),s=session(r);
  if(!s||s.sessionTag!==capture.flow)return;
  await locked(()=>{const l=ledger();if(l.instance!==capture.instance||l.state.generation!==capture.generation||l.pending?.flowId!==capture.flow)return;
-  const next=selectAccount(l.state,s.accountId,wall()),f=beginRefresh(next),state=finishRefresh(f.state,f.request,{kind:'snapshot',value:s},wall());
+  const next=selectAccount(l.state,s.accountId,wall()),f=beginRefresh(next),state=finishRefresh(f.state,f.request,{kind:'snapshot',value:s},wall(),capture.startedWall);
   const known=[...new Set([...l.known,s.accountId])];if(known.length>500)throw Error('Batas profil lokal tercapai');
   persist({...l,state,sessionTag:s.sessionTag,known,pending:null,revocation:null,cancelFlow:null});});
 }
 export async function refreshMembership():Promise<Session|null>{
- const cap=await locked(()=>{const l=ledger();if(!l.state.accountId||!l.sessionTag||l.pending||l.revocation)return null;const f=beginRefresh(l.state);persist({...l,state:f.state});return {instance:l.instance,tag:l.sessionTag,refresh:f.request};});
+ const cap=await locked(()=>{const l=ledger();if(!l.state.accountId||!l.sessionTag||l.pending||l.revocation)return null;const f=beginRefresh(l.state);persist({...l,state:f.state});return {instance:l.instance,tag:l.sessionTag,refresh:f.request,startedWall:wall()};});
  if(!cap)return null;
  let r=await request('/api/session'),s=session(r);
- if(s&&s.accountId===cap.refresh.accountId&&s.sessionTag===cap.tag){r=await request('/api/session/refresh','POST',{}, {'x-resiflow-csrf':s.csrf});s=session(r);}
+ // A verified inactive/suspended/expired GET is already authoritative.
+ // Do not replace it with a subsequent transient POST failure.
+ if(s&&s.entitled&&s.accountId===cap.refresh.accountId&&s.sessionTag===cap.tag){r=await request('/api/session/refresh','POST',{}, {'x-resiflow-csrf':s.csrf});s=session(r);}
  const matching=!!s&&s.sessionTag===cap.tag&&s.accountId===cap.refresh.accountId;
  const result:Result=matching?{kind:'snapshot',value:s}:r.kind==='denied'?{kind:'denied'}:r.kind==='transient'?{kind:'transient'}:{kind:'invalid'};
- return locked(()=>{const l=ledger();if(l.instance!==cap.instance||l.sessionTag!==cap.tag)return null;const state=finishRefresh(l.state,cap.refresh,result,wall());persist({...l,state});return matching&&state.accountId===s!.accountId?s:null;});
+ return locked(()=>{const l=ledger();if(l.instance!==cap.instance||l.sessionTag!==cap.tag)return null;const state=finishRefresh(l.state,cap.refresh,result,wall(),cap.startedWall);persist({...l,state});return matching&&state.accountId===s!.accountId?s:null;});
 }
 export async function login():Promise<void>{
  const destination=await locked(async()=>{let l=ledger();

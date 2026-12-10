@@ -4,7 +4,7 @@ import {startLocal} from './local-runtime.mjs';
 import {APP,PROVIDER} from './synthetic-provider.mjs';
 let runtime,ids;
 before(async()=>{runtime=await startLocal();ids=runtime.seed.ids;});
-after(async()=>{await runtime?.close();});
+after(async()=>{if(runtime){try{console.log('R7_PROVIDER_STATS '+JSON.stringify(await runtime.provider.stats()));console.log(runtime.output().split('\n').filter(x=>x.includes('R7_PROVIDER_PHASE')).join('\n'));}finally{await runtime.close();}}});
 class Browser{
  cookies=new Map();
  async call(path,method='GET',body={},extra={}){
@@ -28,7 +28,7 @@ class Browser{
  }
  async login(subject){
   const flow=await this.start(),path=await this.provider(flow,subject),r=await this.call(path);
-  assert.equal(r.status,303,JSON.stringify(r.data));assert.equal(r.headers.get('location'),APP+'/');
+  assert.equal(r.status,303,JSON.stringify({response:r.data,provider:await runtime.provider.stats(),trace:runtime.output().split('\n').filter(x=>x.includes('R7_PROVIDER_PHASE')).slice(-8)}));assert.equal(r.headers.get('location'),APP+'/');
   const raw=r.headers.getSetCookie().join(';');assert.match(raw,/__Host-rf-session=/);for(const attr of ['Secure','HttpOnly','SameSite=Lax','Path=/'])assert.ok(raw.includes(attr));
   const s=await this.call('/api/session');assert.equal(s.status,200);assert.equal(s.data.sessionTag,flow.flowId);return {flow,path,session:s.data};
  }

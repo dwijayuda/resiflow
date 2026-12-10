@@ -16,6 +16,6 @@ export default {fetch(request:Request,env:TestEnv){
  const worker=createWorker(()=>makeProvider({authorization:base+'/authorize',token:base+'/token',jwks:base+'/jwks'},'synthetic-client','synthetic-secret-only',(url,init)=>{
   const endpoint=new URL(url);if(endpoint.origin!==base||!['/token','/jwks'].includes(endpoint.pathname)||endpoint.search)throw Error('synthetic transport scope');
   return env.SYNTHETIC_PROVIDER.fetch(url,init);
- }));
+ },(phase,result,status)=>console.log('R7_PROVIDER_PHASE '+phase+' '+result+' '+(status??'none'))));
  return worker.fetch(request,env);
 }};

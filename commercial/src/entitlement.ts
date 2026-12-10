@@ -33,7 +33,7 @@ function parseSnapshot(v:unknown):Snapshot|null{
  if(typeof x.accountId!=='string'||!UUID.test(x.accountId)||(x.status!=='active'&&x.status!=='inactive'&&x.status!=='suspended')||!time(x.revision)||!time(x.serverTime)||!time(x.paidThrough)||typeof x.entitled!=='boolean'||x.entitled!==(x.status==='active'&&x.paidThrough>x.serverTime)||x.status==='inactive'&&x.paidThrough!==0)return null;
  return {accountId:x.accountId,status:x.status,revision:x.revision,serverTime:x.serverTime,paidThrough:x.paidThrough,entitled:x.entitled};
 }
-export function finishRefresh(s:Entitlement,r:Refresh,result:Result,wall:number):Entitlement{
+export function finishRefresh(s:Entitlement,r:Refresh,result:Result,wall:number,startedWall=wall):Entitlement{
  if(!matching(s,r))return s;
  // An authoritative denial from any still-relevant in-flight request
  // invalidates ALL earlier-issued requests, even a later-started success.
@@ -42,10 +42,10 @@ export function finishRefresh(s:Entitlement,r:Refresh,result:Result,wall:number)
  if(value&&value.accountId===s.accountId&&!value.entitled)return block(observeClock(s,wall),'denied',value.revision,value.serverTime);
  if(r.sequence!==s.issued||r.sequence<=s.settled)return s;
  if(result.kind==='transient')return observeClock({...s,settled:s.issued},wall);
- if(!value||value.accountId!==s.accountId||!time(wall)||value.revision<s.revision||value.serverTime<s.serverTime)return block(observeClock(s,wall),'reverify');
+ if(!value||value.accountId!==s.accountId||!time(wall)||!time(startedWall)||startedWall>wall||value.revision<s.revision||value.serverTime<s.serverTime)return block(observeClock(s,wall),'reverify');
  // A fresh validated server snapshot can establish a new conservative
  // local clock anchor after detected rollback. Never extend from an error.
- return {...s,mode:'eligible',settled:s.issued,revision:value.revision,serverTime:value.serverTime,maxWall:wall,grant:{revision:value.revision,serverTime:value.serverTime,paidThrough:value.paidThrough,receivedWall:wall}};
+ return {...s,mode:'eligible',settled:s.issued,revision:value.revision,serverTime:value.serverTime,maxWall:wall,grant:{revision:value.revision,serverTime:value.serverTime,paidThrough:value.paidThrough,receivedWall:startedWall}};
 }
 export function permits(s:Entitlement,capability:Capability,wall:number):boolean{
  // Existing-job recovery is still subject to all domain guards. This

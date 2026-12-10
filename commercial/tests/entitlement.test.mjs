@@ -35,3 +35,10 @@ test('R7 denial arriving after a later-started successful refresh still blocks p
  s=finishRefresh(s,a.request,{kind:'denied'},W+2);assert.equal(s.mode,'denied');assert.equal(permits(s,'new-work',W+2),false);
  s=online(s,snapshot(A,3,T+3),W+3);assert.equal(permits(s,'new-work',W+3),true);assert.deepEqual(finishRefresh(s,a.request,{kind:'denied'},W+4),s);
 });
+
+test('R7 transport latency cannot extend paid-through or offline grace',()=>{
+ let s=selectAccount(empty('local'),A,W);const r=beginRefresh(s);
+ s=finishRefresh(r.state,r.request,snapshot(A,1,T,T+20),W+5,W);
+ assert.equal(s.grant.receivedWall,W);assert.equal(permits(s,'new-work',W+19),true);assert.equal(permits(s,'new-work',W+20),false);
+ const next=beginRefresh(s);const reversed=finishRefresh(next.state,next.request,snapshot(A,2,T+5),W+4,W+5);assert.equal(permits(reversed,'new-work',W+4),false);
+});

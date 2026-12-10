@@ -12,7 +12,7 @@ const CANARY='R7_PRIVATE_SHIPMENT_CANARY',A='SPXID8100000000',W=100/25.4*72,H=15
 let runtime,browser;
 const contexts=[],network=[];
 before(async()=>{runtime=await startLocal('wrangler.browser-test.jsonc');browser=await chromium.launch({headless:true});});
-after(async()=>{for(const c of contexts)await c.close().catch(()=>{});await browser?.close();await runtime?.close();});
+after(async()=>{try{if(runtime){console.log('R7_PROVIDER_STATS '+JSON.stringify(await runtime.provider.stats()));console.log(runtime.output().split('\n').filter(x=>x.includes('R7_PROVIDER_PHASE')).join('\n'));}}finally{for(const c of contexts)await c.close().catch(()=>{});await browser?.close();await runtime?.close();}});
 async function context(){const c=await browser.newContext({acceptDownloads:true});contexts.push(c);c.on('request',r=>network.push({url:r.url(),body:r.postData()??''}));return c;}
 async function login(page,who){
  await page.goto(APP+'/');await expect(page.locator('#r7-login')).toBeEnabled({timeout:30000});await page.locator('#r7-login').click();
@@ -51,7 +51,9 @@ test('R7 commercial build: actual sign-in, admin extension, local PDF/thermal, o
  }finally{await memberContext.setOffline(false);}
  const peer=await memberContext.newPage();await peer.goto(APP+'/');await workspace(peer);await expect(peer.locator('#r2-create')).toBeEnabled({timeout:30000});
  await changeMembership(admin,ids.member,'suspend');
- await peer.locator('#r7-refresh').click();await expect(peer.locator('#r2-create')).toBeDisabled({timeout:30000});await expect(m.locator('#r2-add-batch')).toBeDisabled({timeout:30000});
+ // An authoritative negative GET must not be overwritten by a failed touch POST.
+ let denialTouches=0;const abortTouch=async route=>{denialTouches++;await route.abort();};await peer.route('**/api/session/refresh',abortTouch);
+ await peer.locator('#r7-refresh').click();await expect(peer.locator('#r2-create')).toBeDisabled({timeout:30000});await expect(m.locator('#r2-add-batch')).toBeDisabled({timeout:30000});assert.equal(denialTouches,0);await peer.unroute('**/api/session/refresh',abortTouch);
  // Generated existing job may be settled; no new generation or duplicate offer.
  const dl=m.waitForEvent('download');await expect(m.locator('#r5-download')).toBeEnabled();await m.locator('#r5-download').click();await dl;await expect(m.locator('#r5-download')).toBeDisabled();
  await m.locator('#r5-cancel-reason').fill('Simulasi hasil tidak pasti');await m.locator('#r5-interrupt').click();await expect(m.locator('#r4-count')).toContainText('perlu periksa ulang');

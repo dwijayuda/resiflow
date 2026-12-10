@@ -51,3 +51,7 @@ Integrated CI 48457612739 terminal failure before tests: logout closing brace sw
 
 
 R7 `79b2e129eea5947c9aa003375fa82d0904223f03`: local CI 48457793337 terminal failure, 18/23 tests passed; provider exchange returned 503 and two browser login timeouts. D1 and authentic local recovery passed. Corrected local synthetic transport via explicit multi-Worker service binding and distinct loopback browser host, retained real signed code exchange; added bounded clean failure redirect and browser negative tests. No change to accepted refs, no hosted claim. New exact-head verification required.
+
+
+R7 follow-up prepares allowlisted local D1 recovery rehearsal and receipt reconciliation, verifies installed runtime dependency/license and fixture exclusion, and corrects negative GET snapshot overwritten by failing touch POST plus transport-delay grant time anchor. Actual exact-head test evidence required. R7c and deferred gates unchanged.
+Actual 3ed73dd local 48458989121: 18 pass/6 fail. Provider 503 persists through local service binding; added bounded synthetic phase/status evidence and explicit OAuth form string encoding, no secret logging. New CI must prove exchange and downstream browser work. Recovery and entitlement additions pending actual evidence.
