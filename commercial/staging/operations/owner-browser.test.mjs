@@ -57,6 +57,7 @@ test('owner page and verifier: two independent virtual CTAP2 credentials, one-us
   assert.equal(db.prepare(primary.sql).run(...primary.params).changes,1);
   assert.throws(()=>db.prepare(primary.sql).run(...primary.params));
   known.push(primary.credentialId);
+  const wrongChallenge=await begin();await assert.rejects(wrongChallenge.finish(r1),/registration_rejected/);await assert.rejects(wrongChallenge.finish(r1),/ceremony_consumed/);
   const second=await begin(),r2=await capture(pages[1],second.options),backup=await second.finish(r2);
   assert.notEqual(backup.credentialId,primary.credentialId);assert.equal(db.prepare(backup.sql).run(...backup.params).changes,1);known.push(backup.credentialId);
   // Both credentials independently prove possession via the maintained verifier.
@@ -73,7 +74,19 @@ test('owner page and verifier: two independent virtual CTAP2 credentials, one-us
   assert.equal(db.prepare('SELECT count(*) n FROM staging_challenges').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM staging_proofs').get().n,0);
   assert.equal(db.prepare('SELECT id FROM staging_credentials WHERE active=1 ORDER BY id LIMIT 1').get().id,backup.credentialId);
   assert.throws(()=>db.prepare('UPDATE staging_credentials SET active=1 WHERE id=?').run(primary.credentialId));
+  // Prove the surviving backup actually works AFTER loss and revocation.
+  const row=db.prepare('SELECT * FROM staging_credentials WHERE id=?').get(backup.credentialId);
+  const options=await generateAuthenticationOptions({rpID:'localhost',allowCredentials:[{id:row.id}],userVerification:'required'});
+  const response=await pages[1].evaluate(async o=>(await navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(o)})).toJSON(),options);
+  const verified=await verifyAuthenticationResponse({response,expectedChallenge:options.challenge,expectedOrigin:origin,expectedRPID:'localhost',credential:{id:row.id,publicKey:new Uint8Array(Buffer.from(row.public_key,'base64url')),counter:row.counter},requireUserVerification:true});
+  assert.equal(verified.verified,true);assert.equal(verified.authenticationInfo.userVerified,true);
+  db.prepare('INSERT INTO staging_challenges VALUES(?,?,?,?,?,unixepoch()+120)').run(token,admin,generation,row.id,options.challenge);
+  db.prepare('INSERT INTO staging_proof_commands(token_hash,account_id,generation,credential_id,challenge,old_counter,old_version,new_counter,backed_up) VALUES(?,?,?,?,?,?,?,?,?)').run(token,admin,generation,row.id,options.challenge,row.counter,row.version,verified.authenticationInfo.newCounter,verified.authenticationInfo.credentialBackedUp?1:0);
+  assert.equal(db.prepare('SELECT account_id FROM staging_fresh_proof WHERE token_hash=?').get(token).account_id,admin);
+  assert.equal(db.prepare('SELECT credential_id FROM staging_proofs WHERE token_hash=?').get(token).credential_id,row.id);
+  assert.equal(db.prepare('SELECT count(*) n FROM staging_challenges').get().n,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM staging_proof_commands').get().n,0);
   assert.ok(network.length>=4&&network.every(([u,m,b])=>new URL(u).origin===origin&&['/','/owner-capture.js','/favicon.ico'].includes(new URL(u).pathname)&&m==='GET'&&b===null));
-  console.log('R7C_OPS_OWNER two distinct virtual authenticators, actual private page downloads and independent UV assertions, one-use verifier, actual schema guard/revocation; no registration upload');
+  console.log('R7C_OPS_OWNER two distinct virtual authenticators, actual private page downloads and independent UV assertions, one-use verifier, actual schema guard/revocation and fresh surviving backup proof; no registration upload');
  }finally{await browser?.close();db.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
 });

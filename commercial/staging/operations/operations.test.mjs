@@ -72,6 +72,8 @@ test('parameterized disposable recovery on actual SQLite schema, exact authority
   assert.equal(p.retiredCredentialIds.length,2);assert.equal(actual.audience.find(a=>a.subject==='synthetic-member').enabled,0);
   assert.throws(()=>db.exec('DELETE FROM staging_policy'));assert.throws(()=>db.exec('UPDATE membership_ops SET new_expiry=0'));
   assert.throws(()=>verifyRestoredState(f.p,p,f.snapshot,f.authority,change(actual,a=>a.counts.sessions=1)),/restore_count_mismatch/);
+  assert.throws(()=>verifyRestoredState(f.p,change(p,x=>x.expectedCounts.sessions=1),f.snapshot,f.authority,change(actual,a=>a.counts.sessions=1)),/restore_count_mismatch/);
+  assert.throws(()=>verifyRestoredState(f.p,change(p,x=>x.expectedCounts.staging_credentials=1),f.snapshot,f.authority,change(actual,a=>a.counts.staging_credentials=1)),/restore_count_mismatch/);
   assert.throws(()=>verifyRestoredState(f.p,p,f.snapshot,f.authority,change(actual,a=>a.audience[0].enabled=1-a.audience[0].enabled)),/restore_state_mismatch/);
  }finally{db.close();}
 });

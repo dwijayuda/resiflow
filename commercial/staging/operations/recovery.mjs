@@ -62,6 +62,7 @@ function normalizedAuthority(a,s,plan){
 }
 export function snapshotDigest(snapshot){return digest(normalizedSnapshot(snapshot));}
 export function authorityDigest(authority,snapshot,plan){return digest(normalizedAuthority(authority,normalizedSnapshot(snapshot),plan));}
+function expectedCounts(s,a){return {accounts:s.accounts.length,memberships:s.memberships.length,membership_ops:s.membership_ops.length,admin_roles:a.roles.length,staging_audience:a.audience.length,staging_policy:1,...Object.fromEntries(transientTables.map(t=>[t,0]))};}
 export function prepareDisposableRestore(plan,snapshot,authority,approval){
  validatePlan(plan);const s=normalizedSnapshot(snapshot),a=normalizedAuthority(authority,s,plan);
  keys(approval,['sourceDatabaseId','targetDatabaseId','latestSnapshotSha256','latestAuthoritySha256','oldGenerationSha256','newGenerationSha256','sourceQuiesced','targetEmpty','targetDetached','targetDisposable','reviewRef'],'restore_scope');
@@ -77,7 +78,7 @@ export function prepareDisposableRestore(plan,snapshot,authority,approval){
  // No sessions, challenges, proofs, preview/command rows or credential rows
  // imported. ALL prior credentials stay retired in separate trusted ledger.
  // Returned statements are private proposals, never automatically executed.
- return {mode:'disposable-restore-plan-not-authorized',snapshotSha256:digest(s),authoritySha256:digest(a),retiredCredentialIds:[...a.retiredCredentialIds],statements,expectedCounts:{accounts:s.accounts.length,memberships:s.memberships.length,membership_ops:s.membership_ops.length,admin_roles:a.roles.length,staging_audience:a.audience.length,staging_policy:1,...Object.fromEntries(transientTables.map(t=>[t,0]))}};
+ return {mode:'disposable-restore-plan-not-authorized',snapshotSha256:digest(s),authoritySha256:digest(a),retiredCredentialIds:[...a.retiredCredentialIds],statements,expectedCounts:expectedCounts(s,a)};
 }
 export function verifyRestoredState(plan,prepared,snapshot,authority,actual){
  validatePlan(plan);
@@ -86,6 +87,7 @@ export function verifyRestoredState(plan,prepared,snapshot,authority,actual){
  need(prepared.snapshotSha256===digest(s)&&prepared.authoritySha256===digest(a),'restore_plan_changed');
  need(canonical(normalizedSnapshot(actual.snapshot))===canonical(s)&&canonical([...actual.audience].sort((x,y)=>by(x.subject,y.subject)))===canonical(a.audience)&&canonical([...actual.roles].sort((x,y)=>by(x.account_id,y.account_id)))===canonical(a.roles),'restore_state_mismatch');
  need(canonical(actual.policy)==canonical([{id:1,origin:plan.origin,rp_id:new URL(plan.origin).hostname}]),'restore_policy_mismatch');
- need(canonical(actual.counts)===canonical(prepared.expectedCounts),'restore_count_mismatch');
+ const expected=expectedCounts(s,a);
+ need(canonical(prepared.expectedCounts)===canonical(expected)&&canonical(actual.counts)===canonical(expected),'restore_count_mismatch');
  return {verifiedLogicalState:true,eligibleForPromotion:false}; // requires separate hosted/owner verification
 }
