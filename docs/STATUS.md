@@ -55,3 +55,5 @@ R7 `79b2e129eea5947c9aa003375fa82d0904223f03`: local CI 48457793337 terminal fai
 
 R7 follow-up prepares allowlisted local D1 recovery rehearsal and receipt reconciliation, verifies installed runtime dependency/license and fixture exclusion, and corrects negative GET snapshot overwritten by failing touch POST plus transport-delay grant time anchor. Actual exact-head test evidence required. R7c and deferred gates unchanged.
 Actual 3ed73dd local 48458989121: 18 pass/6 fail. Provider 503 persists through local service binding; added bounded synthetic phase/status evidence and explicit OAuth form string encoding, no secret logging. New CI must prove exchange and downstream browser work. Recovery and entitlement additions pending actual evidence.
+
+83e0039 actual CI 48459704498 infrastructure failure (Ubuntu 26.04 missing font packages during Playwright install); no new tests executed. R7-local runner pinned to Ubuntu 24.04, nonbrowser suite independent of actual required Chromium install, all original tests retained. No inherited CI changes.

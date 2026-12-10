@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   local:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
       CI: 'true'
@@ -52,8 +52,25 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           npm run build:commercial
-          npx playwright install --with-deps chromium
-      - name: Actual local workerd/D1, OIDC and commercial browser tests
+      - name: Actual local workerd/D1, OIDC, recovery and policy tests
         if: always() && steps.assets.outcome == 'success'
         working-directory: commercial
-        run: npm test
+        shell: bash
+        run: |
+          shopt -s nullglob
+          suite=()
+          for path in tests/*.test.mjs; do
+            if [[ "$path" != "tests/browser.test.mjs" ]]; then suite+=("$path"); fi
+          done
+          test -f tests/browser.test.mjs
+          test "${#suite[@]}" -gt 0
+          printf 'R7_NONBROWSER_SUITE %s\n' "${suite[@]}"
+          node --experimental-strip-types --test --test-concurrency=1 --test-timeout=240000 "${suite[@]}"
+      - name: Install actual Chromium and OS dependencies
+        id: browser
+        if: always() && steps.assets.outcome == 'success'
+        run: npx playwright install --with-deps chromium
+      - name: Actual commercial browser integration tests
+        if: always() && steps.assets.outcome == 'success' && steps.browser.outcome == 'success'
+        working-directory: commercial
+        run: node --experimental-strip-types --test --test-concurrency=1 --test-timeout=240000 tests/browser.test.mjs
