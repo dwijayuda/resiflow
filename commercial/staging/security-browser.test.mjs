@@ -6,6 +6,7 @@ import {chromium,expect} from '@playwright/test';
 import {startLocal} from '../tests/local-runtime.mjs';
 import {PROVIDER} from '../tests/synthetic-provider.mjs';
 import {readFile} from 'node:fs/promises';
+import {decodeBundle} from '../../src/workspace/format.ts';
 const APP='http://localhost:8787',CANARY='R7C-LOCAL-SHIPMENT-CANARY-62f0';
 const prefix='/api/admin/stepup/',admin='00000000-0000-4000-8000-000000000001',member='00000000-0000-4000-8000-000000000003';
 const initialSql="INSERT INTO staging_policy VALUES(1,'http://localhost:8787','localhost'); INSERT INTO staging_audience VALUES('synthetic-admin',1),('synthetic-admin2',1),('synthetic-member',1),('synthetic-disabled',1);";
@@ -110,16 +111,34 @@ test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D
    const state=(await fixture('inspect')).data;assert.equal(state[3].n,1);assert.equal(state[4].revision,1);
    const session=(await request(mp,'/api/session')).data;assert.equal(session.entitled,true);
   });
-  await phase('actual staging browser offline install and bounded paid-work grant',async()=>{
-   await mp.locator('#r7-refresh').click();await expect(mp.locator('#r7-account-status')).toContainText('Keanggotaan terverifikasi',{timeout:30000});
-   await expect(mp.locator('#r7-profile')).toBeEnabled();await mp.locator('#r7-profile').selectOption('acct-'+member);
+  let savedWorkspace;
+  async function workspaceReady(){
+   await expect(mp.locator('#r7-profile')).toBeEnabled({timeout:30000});await mp.locator('#r7-profile').selectOption('acct-'+member);
    await expect(mp.locator('#r2-current-profile')).toHaveText('acct-'+member);
    const details=mp.locator('.r2-workspace > details');if(!await details.evaluate(e=>e.open))await details.locator(':scope > summary').click();
    await expect(mp.locator('#r2-parser')).toContainText('Pemroses PDF lokal siap',{timeout:30000});
-   await expect(mp.locator('#r2-create')).toBeEnabled({timeout:30000});await mp.locator('#r2-name').fill(CANARY);await mp.locator('#r2-create').click();await expect(mp.locator('#r2-status')).toContainText('Revisi 0');
-   await mp.locator('#r2-add-batch').click();await expect(mp.locator('#r2-status')).toContainText('Revisi 1');
-   await mp.evaluate(async()=>{await navigator.serviceWorker.ready;});
-   await m.setOffline(true);try{await expect(mp.locator('#r2-create')).toBeEnabled();assert.equal(await mp.evaluate(()=>navigator.onLine),false);}finally{await m.setOffline(false);}
+  }
+  async function exportWorkspace(){const download=mp.waitForEvent('download',{timeout:30000});await expect(mp.locator('#r2-download')).toBeEnabled();await mp.locator('#r2-download').click();const file=await(await download).path();assert.ok(file);return decodeBundle(new Uint8Array(await readFile(file)));}
+  await phase('actual staging browser offline install and bounded paid-work grant',async()=>{
+   await mp.locator('#r7-refresh').click();await expect(mp.locator('#r7-account-status')).toContainText('Keanggotaan terverifikasi',{timeout:30000});
+   // Installation is deliberately user initiated in OfflineStatus. Exercise the real
+   // button and bounded status checks, never wait on ready for an unregistered worker.
+   await expect(mp.locator('#r6-offline')).toBeEnabled({timeout:30000});await mp.locator('#r6-offline').click();
+   await expect(mp.locator('#r6-offline-status')).toContainText('Aset siap',{timeout:90000});
+   await mp.reload({timeout:30000});await expect(mp.locator('#r6-offline-status')).toContainText('Cache aplikasi aktif',{timeout:30000});
+   await m.setOffline(true);
+   try{
+    await mp.reload({timeout:30000});await expect(mp.locator('#r6-offline-status')).toContainText('Offline',{timeout:30000});
+    assert.equal(await mp.evaluate(()=>navigator.onLine),false);assert.equal(await mp.evaluate(()=>!!navigator.serviceWorker.controller),true);
+    await workspaceReady();
+    await expect(mp.locator('#r2-create')).toBeEnabled({timeout:30000});await mp.locator('#r2-name').fill(CANARY);await mp.locator('#r2-create').click();await expect(mp.locator('#r2-status')).toContainText('Revisi 0');
+    await mp.locator('#r2-add-batch').click();await expect(mp.locator('#r2-status')).toContainText('Revisi 1');
+    const id=await mp.locator('#r2-select').inputValue();assert.ok(id);savedWorkspace=await exportWorkspace();
+    assert.equal(savedWorkspace.workspace.snapshot.workspaceId,id);
+    const keys=await mp.evaluate(async()=>{const out=[];for(const name of await caches.keys())for(const q of await(await caches.open(name)).keys())out.push(new URL(q.url).pathname);return out;});
+    assert.ok(keys.length>10);assert.ok(keys.every(path=>/^\/(assets|pdf-assets|icons)\//.test(path)||['/index.html','/manifest.webmanifest'].includes(path)));
+    console.log('R7C_OFFLINE actual user-initiated verified install, controlled offline reload, local workspace commit and archive; '+keys.length+' allowlisted cache entries');
+   }finally{await m.setOffline(false);}
   });
   await phase('actual DB write guard rejects expired proof even when original Google freshness is recent',async()=>{
    const preview=await request(p,'/api/admin/preview',{target:member,revision:1,action:'suspend'});assert.equal(preview.status,200);
@@ -131,7 +150,9 @@ test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D
   await phase('audience revocation denies live session and re-enable cannot revive old session',async()=>{
    await fixture('revoke-audience');assert.equal((await request(mp,'/api/session')).status,401);
    await mp.locator('#r7-refresh').click();await expect(mp.locator('#r2-create')).toBeDisabled({timeout:30000});
-   const downloaded=mp.waitForEvent('download');await expect(mp.locator('#r2-download')).toBeEnabled();await mp.locator('#r2-download').click();const archive=await readFile(await(await downloaded).path());assert.ok(archive.length>100);
+   assert.ok(savedWorkspace);await workspaceReady();await mp.locator('#r2-select').selectOption(savedWorkspace.workspace.snapshot.workspaceId);
+   const recovered=await exportWorkspace();assert.deepEqual(recovered.workspace.snapshot,savedWorkspace.workspace.snapshot);assert.deepEqual(recovered.blobs,savedWorkspace.blobs);
+   console.log('R7C_DENIAL_RECOVERY exact offline archive snapshot and blobs retained after audience denial');
    await fixture('restore-audience');assert.equal((await request(mp,'/api/session')).status,401);
    await login(mp,'member');assert.equal((await request(mp,'/api/session')).data.entitled,true);
   });
