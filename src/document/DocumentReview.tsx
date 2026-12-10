@@ -17,7 +17,7 @@ export default function DocumentReview(props:Props){
  <CorpusReview key={props.batch.id+':'+props.batch.rev} batch={props.batch} disabled={props.disabled} load={props.load}/>
  </details>;
 }
-function Editor({batch,doc,disabled,load,commit,onDirty}:Props&{doc:Document;onDirty:(dirty:boolean)=>void}){
+function Editor({batch,doc,disabled,load,commit,onDirty,newWorkDisabled=false}:Props&{doc:Document;onDirty:(dirty:boolean)=>void}){
  const [draft,setDraft]=useState(()=>draftOf(doc,batch.units)),[page,setPage]=useState(0),[rows,setRows]=useState(1),[cols,setCols]=useState(1);
  const [axis,setAxis]=useState<'x'|'y'>('y'),[cut,setCut]=useState('5000');
  const [regionId,setRegionId]=useState(''),[evidence,setEvidence]=useState<{id:string;result:Inspection}|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
@@ -91,7 +91,7 @@ function Editor({batch,doc,disabled,load,commit,onDirty}:Props&{doc:Document;onD
  {selected.region.kind!=='unresolved'&&<label>Alasan pemeriksaan / pengecualian <input id="r3-reason" value={selected.reason} disabled={blocked} maxLength={500} onChange={e=>patch({reason:e.target.value})}/></label>}
  </div>}
  <p>Gunakan ID kelompok, kurir, nomor resi dan alasan yang sama hanya jika semua wilayah benar-benar merupakan komponen resi yang sama. Tidak ada pengelompokan otomatis.</p>
- <button id="r3-save" disabled={blocked||props.newWorkDisabled} onClick={()=>void save()}>Simpan klasifikasi manual</button><button id="r3-discard" disabled={blocked||!dirty} onClick={()=>{if(confirm("Buang draf klasifikasi yang belum disimpan?")){setDraft(draftOf(doc,batch.units));setCached(new Map());setEvidence(null);setRegionId("");setDirty(false);setMessage("Draf dibuang; klasifikasi tersimpan tidak berubah.");}}}>Buang draf</button>
+ <button id="r3-save" disabled={blocked||newWorkDisabled} onClick={()=>void save()}>Simpan klasifikasi manual</button><button id="r3-discard" disabled={blocked||!dirty} onClick={()=>{if(confirm("Buang draf klasifikasi yang belum disimpan?")){setDraft(draftOf(doc,batch.units));setCached(new Map());setEvidence(null);setRegionId("");setDirty(false);setMessage("Draf dibuang; klasifikasi tersimpan tidak berubah.");}}}>Buang draf</button>
  <p id="r3-message" role="status" className={message.startsWith("Gagal:")?"r6-error":""}>{message}</p>
  </>;
 }

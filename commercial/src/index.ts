@@ -47,7 +47,7 @@ export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProv
   if(url.pathname==='/api/admin/commit')return json(await commit(env,request,a,payload));
   requireValue(payload!==null&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===0,400,'invalid_request');
   if(url.pathname==='/api/session/refresh'){await touch(env,a);const next=await actor(request,env);return json({...await snapshot(next,env),csrf:await csrfToken(env.CSRF_KEY,next.token)});}
-  if(url.pathname==='/api/logout'){await revoke(env,a);return json({revoked:true}); // Revoked cookie is inert; a delayed logout response must never clear a newer login.}
+  if(url.pathname==='/api/logout'){await revoke(env,a);return json({revoked:true});} // Revoked cookie is inert; a delayed logout response must never clear a newer login.
   throw new Rejected(404,'not_found');
  }catch(e){if(e instanceof Rejected)return json({error:e.code},e.status);return json({error:'service_unavailable'},503);}
 }};}
