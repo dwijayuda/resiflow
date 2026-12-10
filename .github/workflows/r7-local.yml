@@ -1,0 +1,58 @@
+name: ResiFlow R7 local verification
+on:
+  pull_request:
+    branches: [docs/cloudflare-roadmap]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: resiflow-r7-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Assert exact candidate and no Cloudflare credentials
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test -z "${CLOUDFLARE_API_KEY:-}"
+          test -z "${CLOUDFLARE_ACCOUNT_ID:-}"
+      - name: Bootstrap lock only (not acceptance)
+        id: bootstrap
+        if: hashFiles('commercial/package-lock.json') == ''
+        working-directory: commercial
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git hash-object package-lock.json
+          node -e "const s=require('fs').readFileSync('package-lock.json','utf8');const l=s.split('\n');for(let i=0;i<l.length;i++)console.log('R7_LOCK '+i+' '+JSON.stringify(l[i]));console.log('R7_LOCK_END '+l.length)"
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('commercial/package-lock.json') != '' && steps.bootstrap.outcome == 'success'
+        with:
+          name: r7-lock-bootstrap
+          path: commercial/package-lock.json
+      - name: Require reviewed committed dependency lock
+        run: git ls-files --error-unmatch commercial/package-lock.json
+      - name: Install pinned local dependencies
+        working-directory: commercial
+        run: |
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- package-lock.json
+          npx --no-install wrangler --version
+          npm audit --audit-level=high
+      - name: Check Worker types and local tests
+        working-directory: commercial
+        run: |
+          npm run check
+          npm test
