@@ -1,0 +1,40 @@
+name: ResiFlow R7c offline preflight
+on:
+  pull_request:
+    branches: [feature/r7-cloudflare-membership]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: resiflow-r7c-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.event.pull_request.head.ref == 'feature/r7c-staging-preflight' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      EXPECTED_BASE: c1ddb8c93a8fe9abc9c9c2a6e4ba2953010fe45f
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify frozen base and exact additive scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "${{ github.event.pull_request.base.sha }}" = "$EXPECTED_BASE"
+          git merge-base --is-ancestor "$EXPECTED_BASE" HEAD
+          test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${CLOUDFLARE_ACCOUNT_ID:-}${GOOGLE_CLIENT_SECRET:-}"
+          diff -u <(printf '%s\n' '.github/workflows/r7c-preflight.yml' 'commercial/staging/contract.mjs' 'commercial/staging/preflight.test.mjs' 'commercial/wrangler.staging.json.example' 'docs/R7C-PREFLIGHT.md') <(git diff --name-only "$EXPECTED_BASE" HEAD | LC_ALL=C sort)
+          test -z "$(git diff --diff-filter=DMRT --name-only "$EXPECTED_BASE" HEAD)"
+          printf 'R7C_PREFLIGHT_HEAD %s\n' "$(git rev-parse HEAD)"
+      - name: Offline template and redacted response contract tests (not hosted evidence)
+        run: node --test commercial/staging/preflight.test.mjs
