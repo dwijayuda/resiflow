@@ -49,7 +49,7 @@ async function request(path:string,method:'GET'|'POST'='GET',data:unknown={},hea
 }
 function session(r:Reply):Session|null{
  if(r.kind!=='ok'||!r.data||typeof r.data!=='object'||Array.isArray(r.data))return null;const x=r.data as Session;
- if(!uid(x.accountId)||!tag(x.sessionTag)||!tag(x.csrf)||!(x.email===null||typeof x.email==='string'&&x.email.length<=254)||typeof x.admin!=='boolean'||!['active','inactive','suspended'].includes(x.status)||![x.paidThrough,x.revision,x.serverTime].every(int)||typeof x.entitled!=='boolean'||x.entitled!==(x.status==='active'&&x.paidThrough>x.serverTime)||x.status==='inactive'&&x.paidThrough!==0)return null;
+ if(!uid(x.accountId)||!tag(x.sessionTag)||!tag(x.csrf)||!(x.email===null||typeof x.email==='string'&&x.email.length<=254)||typeof x.admin!=='boolean'||(x.stepUpRequired!==undefined&&typeof x.stepUpRequired!=='boolean')||!['active','inactive','suspended'].includes(x.status)||![x.paidThrough,x.revision,x.serverTime].every(int)||typeof x.entitled!=='boolean'||x.entitled!==(x.status==='active'&&x.paidThrough>x.serverTime)||x.status==='inactive'&&x.paidThrough!==0)return null;
  return x;
 }
 export async function completeLogin():Promise<void>{

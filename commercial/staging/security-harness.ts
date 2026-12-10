@@ -15,6 +15,10 @@ export default {async fetch(request:Request,env:TestEnv){
  if(u.pathname.startsWith('/__r7_provider/'))return inherited.fetch(request,env);
  if(u.pathname.startsWith('/__r7_test/')){
   if(u.origin!==APP||request.method!=='POST'||request.headers.get('x-local-test')!=='synthetic-fixture-only')return json({error:'fixture_denied'},403);
+  if(u.pathname==='/__r7_test/seed'){
+   const seeded=await inherited.fetch(request,env);if(!seeded.ok)return seeded;
+   await env.DB.batch([env.DB.prepare("DELETE FROM sessions WHERE account_id=(SELECT id FROM accounts WHERE subject='synthetic-other')"),env.DB.prepare("DELETE FROM memberships WHERE account_id=(SELECT id FROM accounts WHERE subject='synthetic-other')"),env.DB.prepare("DELETE FROM accounts WHERE subject='synthetic-other'")]);return seeded;
+  }
   if(!u.pathname.startsWith('/__r7_test/r7c-'))return inherited.fetch(request,env);
   try{
    if(u.pathname.endsWith('enroll-start')){const options=await enrollmentOptions(account,APP);enrollment={challenge:options.challenge,expires:Date.now()+120000};return json(options);}
@@ -24,6 +28,9 @@ export default {async fetch(request:Request,env:TestEnv){
     await env.DB.prepare('INSERT INTO staging_credentials(id,account_id,origin,rp_id,public_key,counter,device_type,backed_up) VALUES(?,?,?,?,?,?,?,?)').bind(c.id,account,c.origin,c.rpID,c.publicKey,c.counter,c.deviceType,c.backedUp?1:0).run();return json({id:c.id});
    }
    if(u.pathname.endsWith('inspect')){const r=await env.DB.batch([env.DB.prepare('SELECT count(*) n FROM staging_proofs'),env.DB.prepare('SELECT count(*) n FROM staging_challenges'),env.DB.prepare('SELECT count(*) n FROM staging_proof_commands'),env.DB.prepare('SELECT count(*) n FROM membership_ops'),env.DB.prepare('SELECT revision FROM memberships WHERE account_id=?').bind(member),env.DB.prepare("SELECT count(*) n FROM accounts WHERE subject='synthetic-other'")]);return json(r.map(x=>x.results[0]));}
+   if(u.pathname.endsWith('policy-check')){let immutable=false;try{await env.DB.prepare('DELETE FROM staging_policy').run();}catch{immutable=true;}return json({immutable});}
+   if(u.pathname.endsWith('credential-state')){const row=await env.DB.prepare('SELECT counter,version,active FROM staging_credentials WHERE account_id=? ORDER BY id LIMIT 1').bind(account).first();return json(row);}
+   if(u.pathname.endsWith('old-generation')){const now=Math.floor(Date.now()/1000);await env.DB.prepare('INSERT INTO sessions(token_hash,account_id,generation,issued_at,expires_at,last_seen,verified_auth_at) VALUES(?,?,?,?,?,?,?)').bind(await sha256('8'.repeat(64)),account,'synthetic-old-generation',now,now+3600,now,now).run();return json({ok:true});}
    if(u.pathname.endsWith('expire')){await env.DB.prepare('UPDATE staging_challenges SET expires_at=unixepoch()-1').run();return json({ok:true});}
    if(u.pathname.endsWith('expire-proof')){await env.DB.prepare('UPDATE staging_proofs SET verified_at=unixepoch()-901,expires_at=unixepoch()-1').run();return json({ok:true});}
    if(u.pathname.endsWith('revoke-credential')){await env.DB.prepare('UPDATE staging_credentials SET active=0 WHERE account_id=?').bind(account).run();return json({ok:true});}

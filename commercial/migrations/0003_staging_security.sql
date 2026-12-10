@@ -2,7 +2,9 @@
 -- R7a/b original databases retain exactly their Google freshness guard; the
 -- staging entry requires the irreversible marker and never falls back to Google.
 CREATE TABLE staging_policy (
- id INTEGER PRIMARY KEY CHECK(id=1)
+ id INTEGER PRIMARY KEY CHECK(id=1),
+ origin TEXT NOT NULL CHECK(length(origin) BETWEEN 8 AND 512),
+ rp_id TEXT NOT NULL CHECK(length(rp_id) BETWEEN 1 AND 253)
 ) STRICT;
 CREATE TRIGGER staging_empty_database BEFORE INSERT ON staging_policy BEGIN
  SELECT CASE WHEN EXISTS(SELECT 1 FROM accounts) OR EXISTS(SELECT 1 FROM sessions)
@@ -64,6 +66,7 @@ CREATE VIEW staging_fresh_proof AS
  SELECT p.token_hash,p.account_id,p.generation,p.verified_at FROM staging_proofs p
  JOIN staging_live_admin a ON a.token_hash=p.token_hash AND a.account_id=p.account_id AND a.generation=p.generation
  JOIN staging_credentials c ON c.id=p.credential_id AND c.account_id=p.account_id AND c.active=1
+ JOIN staging_policy policy ON policy.id=1 AND policy.origin=c.origin AND policy.rp_id=c.rp_id
  WHERE p.verified_at<=unixepoch() AND p.expires_at>unixepoch();
 -- Only an already authenticated and cryptographically verified assertion may
 -- create this command in the Worker; the SQL guards recheck all mutable authority.
@@ -83,6 +86,7 @@ CREATE TRIGGER staging_issue_proof AFTER INSERT ON staging_proof_commands BEGIN
   SELECT 1 FROM staging_live_admin a
   JOIN staging_challenges h ON h.token_hash=a.token_hash AND h.account_id=a.account_id AND h.generation=a.generation
   JOIN staging_credentials c ON c.id=h.credential_id AND c.account_id=a.account_id AND c.active=1
+  JOIN staging_policy policy ON policy.id=1 AND policy.origin=c.origin AND policy.rp_id=c.rp_id
   WHERE a.token_hash=NEW.token_hash AND a.account_id=NEW.account_id AND a.generation=NEW.generation
     AND h.challenge=NEW.challenge AND h.credential_id=NEW.credential_id AND h.expires_at>unixepoch()
     AND c.counter=NEW.old_counter AND c.version=NEW.old_version

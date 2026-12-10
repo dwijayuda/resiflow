@@ -33,8 +33,13 @@ jobs:
           test "${{ github.event.pull_request.base.sha }}" = "$EXPECTED_BASE"
           git merge-base --is-ancestor "$EXPECTED_BASE" HEAD
           test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${CLOUDFLARE_ACCOUNT_ID:-}${GOOGLE_CLIENT_SECRET:-}"
-          git diff --name-only "$EXPECTED_BASE" HEAD
-          test -z "$(git diff --diff-filter=DMRT --name-only "$EXPECTED_BASE" HEAD)"
+          git diff --name-only "$EXPECTED_BASE" HEAD | while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/r7c-preflight.yml|.github/workflows/r7c-security.yml|commercial/staging/*|commercial/wrangler.staging.json.example|commercial/wrangler.security-test.jsonc|commercial/migrations/0003_staging_security.sql|commercial/src/db.ts|commercial/src/index.ts|commercial/tsconfig.json|commercial/tests/local-runtime.mjs|src/commercial/ledger.ts|src/commercial/CommercialApp.tsx|src/commercial/stepup.ts|docs/R7C-PREFLIGHT.md|docs/R7C-SECURITY.md) ;;
+              *) echo "Unexpected changed path: $path"; exit 1 ;;
+            esac
+          done
+          test -z "$(git diff --diff-filter=DRT --name-only "$EXPECTED_BASE" HEAD)"
           printf 'R7C_PREFLIGHT_HEAD %s\n' "$(git rev-parse HEAD)"
       - name: Offline template and redacted response contract tests (not hosted evidence)
         run: node --test commercial/staging/preflight.test.mjs

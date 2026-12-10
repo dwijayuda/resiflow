@@ -17,7 +17,7 @@ export async function actor(request:Request,env:Env):Promise<Actor>{
  const row=await env.DB.prepare(actorSQL).bind(hash,env.AUTH_GENERATION).first<Omit<Actor,'token'|'hash'>>();
  requireValue(row,401,'unauthenticated');return {...row,token,hash};
 }
-export function admin(a:Actor,fresh=true){requireValue(a.admin===1,403,'forbidden');if(fresh){if(a.staging===1)requireValue(a.stepup_at!==null&&a.stepup_at<=a.server_time&&a.stepup_at>a.server_time-900,403,'stepup_required');else requireValue(a.verified_auth_at!==null&&a.verified_auth_at>=a.server_time-900&&a.verified_auth_at<=a.server_time+60,403,'reauthentication_required');}}
+export function admin(a:Actor,fresh=true){requireValue(a.admin===1,403,'forbidden');if(fresh){requireValue(a.staging===0||a.staging===1,503,'configuration_unavailable');if(a.staging===1)requireValue(a.stepup_at!==null&&a.stepup_at<=a.server_time&&a.stepup_at>a.server_time-900,403,'stepup_required');else requireValue(a.verified_auth_at!==null&&a.verified_auth_at>=a.server_time-900&&a.verified_auth_at<=a.server_time+60,403,'reauthentication_required');}}
 export async function snapshot(a:Actor,env:Env){
  return {accountId:a.account_id,email:a.email,status:a.status,paidThrough:a.paid_through,revision:a.revision,serverTime:a.server_time,entitled:a.status==='active'&&a.paid_through>a.server_time,admin:a.admin===1,sessionTag:a.login_flow,...(a.staging===1?{stepUpRequired:a.admin===1}:{})};
 }

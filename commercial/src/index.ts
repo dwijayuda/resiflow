@@ -21,12 +21,13 @@ export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProv
  try{
   const url=new URL(request.url);requireValue(env.APP_ORIGIN&&url.origin===env.APP_ORIGIN,403,'forbidden');
   requireValue(!url.pathname.includes('%')&&!url.pathname.includes('\\')&&!url.pathname.includes('//'),404,'not_found');
-  if(extension)await extension.before(env);
   const expected=routes.get(url.pathname)??extension?.routes.get(url.pathname);requireValue(expected,404,'not_found');requireValue(expected===request.method,405,'method_not_allowed');
   callbackNavigation=url.pathname==='/auth/callback'&&request.headers.get('sec-fetch-mode')==='navigate';
   requireValue(!url.search||url.pathname==='/auth/callback',400,'invalid_request');
   requireValue(env.RATE_LIMIT,503,'configuration_unavailable');
   requireValue((await env.RATE_LIMIT.limit({key:'route:'+url.pathname})).success,429,'rate_limited');
+  if(extension)await extension.before(env);
+  else requireValue(!(await env.DB.prepare('SELECT id FROM staging_policy WHERE id=1').first()),503,'configuration_unavailable');
   if(url.pathname.startsWith('/auth/')){
    const provider=providerFactory(env);requireValue(provider,503,'authentication_not_available');
    if(url.pathname==='/auth/callback'){

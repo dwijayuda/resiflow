@@ -15,7 +15,7 @@ async function start(env:Env,a:Actor,payload:unknown){
  const input=object(payload,['credentialId']),chosen=input.credentialId===undefined?null:b64(input.credentialId,512,16),{origin,rpID}=rp(env);
  const c=await env.DB.prepare('SELECT id FROM staging_credentials WHERE account_id=? AND active=1 AND origin=? AND rp_id=? AND (? IS NULL OR id=?) ORDER BY id LIMIT 1').bind(a.account_id,origin,rpID,chosen,chosen).first<{id:string}>();
  requireValue(c,403,'stepup_unavailable');
- const options=await generateAuthenticationOptions({rpID,allowCredentials:[{id:c.id,type:'public-key'}],userVerification:'required',timeout:60000});
+ const options=await generateAuthenticationOptions({rpID,allowCredentials:[{id:c.id}],userVerification:'required',timeout:60000});
  const result=await env.DB.prepare(`INSERT INTO staging_challenges(token_hash,account_id,generation,credential_id,challenge,expires_at)
  SELECT a.token_hash,a.account_id,a.generation,c.id,?,unixepoch()+120 FROM staging_live_admin a
  JOIN staging_credentials c ON c.id=? AND c.account_id=a.account_id AND c.active=1 AND c.origin=? AND c.rp_id=?
@@ -60,7 +60,7 @@ async function finish(env:Env,a:Actor,payload:unknown){
 }
 export function createStagingWorker(factory:(env:Env)=>Provider|null=googleProvider,localFixture=false){
  const extension:SecurityExtension={
-  async before(env){const u=new URL(env.APP_ORIGIN);requireValue(u.origin===env.APP_ORIGIN&&(u.protocol==='https:'||localFixture&&u.origin==='http://127.0.0.1:8787'),503,'configuration_unavailable');requireValue(await env.DB.prepare('SELECT id FROM staging_policy WHERE id=1').first(),503,'configuration_unavailable');},
+  async before(env){const u=new URL(env.APP_ORIGIN);requireValue(u.origin===env.APP_ORIGIN&&(u.protocol==='https:'||localFixture&&u.origin==='http://127.0.0.1:8787'),503,'configuration_unavailable');requireValue(await env.DB.prepare('SELECT id FROM staging_policy WHERE id=1 AND origin=? AND rp_id=?').bind(u.origin,u.hostname).first(),503,'configuration_unavailable');},
   routes:new Map([['/api/admin/stepup/start','POST'],['/api/admin/stepup/finish','POST']]),
   async handle(path,env,a,payload){return path==='/api/admin/stepup/start'?start(env,a,payload):finish(env,a,payload);}
  };
