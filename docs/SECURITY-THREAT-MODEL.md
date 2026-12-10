@@ -23,7 +23,7 @@ Shipping PDF bytes, recipient/order/label data, filenames, scans, print jobs, re
 | Self-upgrade/role escalation | Worker deny-by-default primary D1 session/role checks and write-boundary guards, owner-only admin bootstrap, strict fields | R7 actual local Worker/D1 and staging adversarial tests |
 | Duplicate manual payment | unique operation/reference and conditional atomic D1 approval + audit, committed receipt; failed predicate cannot produce audit | R7 actual D1 transaction/idempotency/concurrency tests |
 | Admin account compromise | MFA, minimal privileges, revocation/audit; no credentials in client | R7 operational check |
-| Offline membership stale | cache scoped UID, max 7 days and paid-through; verified suspension overrides; no deletion | R7 clock/expiry/outage tests |
+| Offline membership stale | cache scoped environment/UID, max 7 days and paid-through; authoritative denial and logout generation supersede older responses, conservative clock; no deletion | R7 clock/expiry/outage and multi-tab ordering tests |
 | Customer data in repository/CI | synthetic fixtures only, no upload of real PDFs; redacted evidence | every stage |
 
 ## Adversarial design review findings
@@ -42,12 +42,14 @@ Architecture favors one static app and a minimal commercial adapter after local 
 | Threat | Mitigation | Gate |
 |---|---|---|
 | OIDC injection, replay, mutable email linkage, key confusion | exact issuer/audience/sub/state/nonce/PKCE/JWKS validation with maintained library, one-time challenge, no email linking | R7a runtime review/R7b negative crypto tests/R7c actual login |
-| Session theft/fixation/CSRF or stale admin | hashed opaque sessions, host-only secure HttpOnly cookie, expiry/rotation/revoke, CSRF + Origin, role recheck inside mutation, no offline admin | R7b actual D1 and browser tests |
-| Conditional SQL no-op, concurrent payment, audit loss | constraints/guarded atomic mutation and receipt; stale/duplicate reject, failure injection | R7b real D1 tests |
+| Session theft/fixation/CSRF or stale admin | hashed opaque sessions, host-only secure HttpOnly cookie, expiry/rotation/revoke, CSRF + Origin, enabled actor/role and verified auth_time freshness inside mutation; no iat proxy or offline admin | R7b actual D1/browser tests and R7c provider freshness |
+| Conditional SQL no-op, concurrent payment, audit loss | constraints/guarded atomic mutation, fixed short-lived server preview and one immutable receipt; reauthorized exact retry returns receipt before stale-preview check; stale/duplicate reject, failure injection | R7b real D1 tests |
 | Edge stale data or cached authenticated response | primary reads only, no KV authority/read replicas, no-store and no API service-worker/CDN caching | R7b/c route/cache tests |
-| Worker first / static fallback bypass | explicit auth/API routing including direct navigation; unknown path/method fail closed; no preview/access bypass | R7b/c and R8a actual hosted smoke |
+| Worker first / static fallback bypass | explicit auth/API routing including direct navigation; unknown path/method fail closed; canonical index digest precache and Access cookie compatibility, no preview/access bypass | R7b/c and R8a actual hosted smoke |
 | Default invocation logging, compromised origin | no shipment payload or secrets in URL/logs; disable default logs, CSP, minimal schemas, pinned build and privacy canaries | R7b/c and R8a |
-| Rollback restores stale authorization or inconsistent assets | code/schema compatibility, independent D1 restore/reconciliation and session revocation, version skew checks, no forced reload | R7b/c and R8a |
+| Rollback restores stale authorization or inconsistent assets | bidirectional union-asset compatibility, external auth generation, logical export/import vs destructive disposable Time Travel, restore reconciliation and session revoke, no forced reload | R7b/c and R8a |
 | Unbounded request cost or storage exhaustion | indexed bounded queries, approximate rate limiting, CPU/spending limits, no automatic billing upgrade, safe local read/export | R7b/c and R8a |
 | Account data cross-border processing | minimize commercial PII, verify data location and applicable privacy obligations; no Indonesian residency promise | R8a/R9 legal/privacy review |
 These are design requirements, not tested implementation or an independent security sign-off.
+
+Adversarial design re-review: [Cloudflare findings and regression obligations](CLOUDFLARE-ADVERSARIAL-REVIEW.md). No independent external sign-off or runtime pass is implied. OAuth callback code/state is a necessary transient URL exception, never application log content. Provider metadata retention remains a privacy review obligation. Avoid third-party script in the workspace origin; any optional challenge requires isolated context. D1 restore can never recall a valid offline grant until refresh/expiry. Product-specific Workers spend limits do not cap every service.
