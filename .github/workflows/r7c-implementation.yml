@@ -1,0 +1,68 @@
+name: R7c staging implementation verification
+on:
+  pull_request:
+    branches: [feature/r7c-hosted-operations]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: r7c-implementation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  implementation:
+    if: github.event.pull_request.head.ref == 'feature/r7c-hosted-implementation' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      FROZEN_BASE: b58baf372b02a446d673279bfc88ebd0d21b7512
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify exact SHA and staged scope
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$PR_BASE" = "$FROZEN_BASE"
+          git merge-base --is-ancestor "$FROZEN_BASE" HEAD
+          git diff --check "$FROZEN_BASE" HEAD
+          git diff --name-status "$FROZEN_BASE" HEAD | awk -F '\t' '$2 == "docs/STATUS.md" && $1 == "M" { next } $1 != "A" || ($2 !~ /^commercial\/staging\/implementation\/[A-Za-z0-9_.-]+$/ && $2 != "docs/R7C-HOSTED-IMPLEMENTATION.md" && $2 != ".github/workflows/r7c-implementation.yml") { bad=1 } END { if (NR == 0 || bad) exit 1 }'
+          test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${CF_API_TOKEN:-}${GOOGLE_CLIENT_SECRET:-}"
+          printf 'R7C_IMPLEMENTATION_HEAD %s\n' "$EXPECTED_HEAD"
+      - name: Install frozen dependencies and build the commercial artifact
+        run: |
+          npm ci --no-audit --no-fund
+          (cd commercial && npm ci --no-audit --no-fund)
+          (cd commercial/staging && npm ci --no-audit --no-fund)
+          npm run build:commercial
+          git diff --exit-code
+      - name: Signed synthetic identity and operator assertions
+        working-directory: commercial
+        run: node --experimental-strip-types --test staging/implementation/implementation.test.mjs
+      - name: Exact synthetic migrations and Wrangler dry-run packaging
+        working-directory: commercial
+        env:
+          R7C_PACKAGE_EVIDENCE: ${{ runner.temp }}/r7c-wrangler-dry-run.json
+        run: node --experimental-strip-types staging/implementation/verify-wrangler.mjs
+      - name: Replay accepted offline operations and physical-ceremony substitute
+        working-directory: commercial
+        run: |
+          node --experimental-strip-types staging/operations/schema-check.mjs
+          node --experimental-strip-types --test --test-concurrency=1 --test-timeout=240000 staging/preflight.test.mjs staging/operations/operations.test.mjs
+          ../node_modules/.bin/playwright install --with-deps chromium
+          node --experimental-strip-types --test --test-concurrency=1 --test-timeout=180000 staging/operations/owner-browser.test.mjs
+          git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r7c-wrangler-dry-run
+          path: ${{ runner.temp }}/r7c-wrangler-dry-run.json
+          if-no-files-found: error
