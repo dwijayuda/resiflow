@@ -17,6 +17,7 @@
   "include": [
     "src/**/*.ts",
     "tests/harness.ts",
-    "tests/oidc-harness.ts"
+    "tests/oidc-harness.ts",
+    "tests/provider-worker.ts"
   ]
 }

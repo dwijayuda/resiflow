@@ -40,13 +40,13 @@ test('R7 full OIDC browser-bound code, S256 exchange, signed token and session r
  const oldBrowser=new Browser();oldBrowser.cookies.set('__Host-rf-session',old);assert.equal((await oldBrowser.call('/api/session')).status,401);
  assert.equal((await b.call('/api/admin/accounts','POST',{after:null},{'x-resiflow-csrf':again.session.csrf})).status,403);
  assert.equal((await b.call('/api/logout','POST',{}, {'x-resiflow-csrf':again.session.csrf})).status,200);
- assert.equal((await b.call('/api/session')).status,401);console.log('R7_OIDC actual loopback authorization-code POST, S256 and JOSE; '+runtime.provider.exchanges+' exchanges');
+ assert.equal((await b.call('/api/session')).status,401);console.log('R7_OIDC actual local service-binding authorization-code POST, S256 and JOSE; '+(await runtime.provider.stats()).exchanges+' exchanges');
 });
 test('R7 wrong browser, invalid state, superseded flow, consent denial and replay fail closed',async()=>{
- const b=new Browser(),other=new Browser(),f=await b.start(),path=await b.provider(f,'other'),before=runtime.provider.exchanges;
- await other.start();assert.equal((await other.call(path)).status,401);assert.equal(runtime.provider.exchanges,before);
+ const b=new Browser(),other=new Browser(),f=await b.start(),path=await b.provider(f,'other'),before=(await runtime.provider.stats()).exchanges;
+ await other.start();assert.equal((await other.call(path)).status,401);assert.equal((await runtime.provider.stats()).exchanges,before);
  const wrong=path.replace(/state=[0-9a-f]+/,'state='+'0'.repeat(64));assert.equal((await b.call(wrong)).status,401);
- await b.start();assert.equal((await b.call(path)).status,401);assert.equal(runtime.provider.exchanges,before);
+ await b.start();assert.equal((await b.call(path)).status,401);assert.equal((await runtime.provider.stats()).exchanges,before);
  const denied=await b.provider(await b.start(),'denied');assert.equal((await b.call(denied)).status,401);assert.equal((await b.call(denied)).status,401);
  assert.equal((await b.call('/api/session')).status,401);
  const p=await b.call('/auth/start','POST',{}, {'x-resiflow-auth':'1','x-resiflow-csrf':'0'.repeat(64)});assert.equal(p.status,403);

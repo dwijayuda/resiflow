@@ -16,10 +16,12 @@ async function body(request:Request):Promise<unknown>{
 }
 const routes=new Map<string,string>([['/api/session','GET'],['/api/session/refresh','POST'],['/api/logout','POST'],['/api/admin/preview','POST'],['/api/admin/commit','POST'],['/api/admin/accounts','POST'],['/auth/prepare','POST'],['/auth/cancel','POST'],['/auth/start','POST'],['/auth/callback','GET']]);
 export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProvider){return {async fetch(request:Request,env:Env):Promise<Response>{
+ let callbackNavigation=false;
  try{
   const url=new URL(request.url);requireValue(env.APP_ORIGIN&&url.origin===env.APP_ORIGIN,403,'forbidden');
   requireValue(!url.pathname.includes('%')&&!url.pathname.includes('\\')&&!url.pathname.includes('//'),404,'not_found');
   const expected=routes.get(url.pathname);requireValue(expected,404,'not_found');requireValue(expected===request.method,405,'method_not_allowed');
+  callbackNavigation=url.pathname==='/auth/callback'&&request.headers.get('sec-fetch-mode')==='navigate';
   requireValue(!url.search||url.pathname==='/auth/callback',400,'invalid_request');
   requireValue(env.RATE_LIMIT,503,'configuration_unavailable');
   requireValue((await env.RATE_LIMIT.limit({key:'route:'+url.pathname})).success,429,'rate_limited');
@@ -49,6 +51,10 @@ export function createWorker(providerFactory:(env:Env)=>Provider|null=googleProv
   if(url.pathname==='/api/session/refresh'){await touch(env,a);const next=await actor(request,env);return json({...await snapshot(next,env),csrf:await csrfToken(env.CSRF_KEY,next.token)});}
   if(url.pathname==='/api/logout'){await revoke(env,a);return json({revoked:true});} // Revoked cookie is inert; a delayed logout response must never clear a newer login.
   throw new Rejected(404,'not_found');
- }catch(e){if(e instanceof Rejected)return json({error:e.code},e.status);return json({error:'service_unavailable'},503);}
+ }catch(e){
+  // Only an already host/method-validated navigation may redirect. No input,
+  // provider error, code or state reflected. Diagnostic clients keep statuses.
+  if(callbackNavigation)return new Response(null,{status:303,headers:{...security,Location:env.APP_ORIGIN+'/#r7-auth-failed'}});
+  if(e instanceof Rejected)return json({error:e.code},e.status);return json({error:'service_unavailable'},503);}
 }};}
 export default createWorker();

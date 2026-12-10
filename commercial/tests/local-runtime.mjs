@@ -12,12 +12,13 @@ export async function startLocal(config='wrangler.oidc-test.jsonc'){
  try{
   provider=await syntheticProvider();
   execFileSync(cli,['d1','migrations','apply','DB','--local','--persist-to',dir,'--config',config],{env,stdio:'inherit',timeout:60000});
-  child=spawn(cli,['dev','--local','--ip','127.0.0.1','--port','8787','--persist-to',dir,'--config',config],{env,stdio:['ignore','pipe','pipe']});
+  child=spawn(cli,['dev','--local','--ip','127.0.0.1','--port','8787','--persist-to',dir,'--config',config,'--config','wrangler.provider-test.jsonc'],{env,stdio:['ignore','pipe','pipe']});
   for(const s of [child.stdout,child.stderr])s.on('data',b=>{output=(output+b.toString()).slice(-16000);});
   let ready=false;for(let i=0;i<120;i++){if(child.exitCode!==null)break;try{if((await fetch(APP+'/api/session',{signal:AbortSignal.timeout(1000)})).status===401){ready=true;break;}}catch{}await delay(250);}
   if(!ready)throw Error('local runtime unavailable: '+output);
   const seed=await fetch(APP+'/__r7_test/seed',{method:'POST',headers:{'Content-Type':'application/json','x-local-test':'synthetic-fixture-only'},body:'{}',signal:AbortSignal.timeout(15000)});
   if(!seed.ok)throw Error('seed failed: '+await seed.text());
+  const stats=await provider.stats();if(stats.exchanges!==0||stats.privacyFailures!==0||stats.unexpectedCredentials!==0)throw Error('unexpected provider initial state');
   return {close,seed:await seed.json(),provider,output:()=>output};
  }catch(e){await close();throw e;}
 }

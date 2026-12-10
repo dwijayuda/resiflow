@@ -60,12 +60,18 @@ export async function callback(request:Request,env:Env,provider:Provider){
  ]);
  const row=result[1].results[0] as {nonce:string;verifier_ciphertext:string;prior_token_hash:string|null}|undefined;
  requireValue(result[0].meta.changes===1&&row,401,'invalid_challenge');
- if(error){await env.DB.prepare('DELETE FROM browser_flows WHERE browser_hash=? AND state_hash=?').bind(browserHash,stateHash).run();throw new Rejected(401,'identity_denied');}
+ try{
+ if(error)throw new Rejected(401,'identity_denied');
  const verifier=await unseal(row.verifier_ciphertext,c.key,stateHash,browserHash,c.generation);
  const now=Math.floor(Date.now()/1000),identity=await provider.exchange(code!,verifier,env.APP_ORIGIN+'/auth/callback',row.nonce,now);
  const token=randomToken(),tokenHash=await sha256(token);
  try{await env.DB.prepare('INSERT INTO login_commands(state_hash,browser_hash,generation,token_hash,prior_token_hash,new_account,subject,email,verified_auth_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(stateHash,browserHash,c.generation,tokenHash,row.prior_token_hash,crypto.randomUUID(),identity.subject,identity.email,identity.verifiedAuthAt).run();}catch(e){if(/login_guard|account_disabled/i.test(String(e)))throw new Rejected(401,'invalid_challenge');throw e;}
  return secureCookie('__Host-rf-session',token,604800);
+ }catch(e){
+  // Only the consumed flow is removed; a newer flow or another browser is not affected.
+  await env.DB.prepare('DELETE FROM browser_flows WHERE browser_hash=? AND state_hash=? AND generation=? AND consumed=1').bind(browserHash,stateHash,c.generation).run().catch(()=>{});
+  throw e;
+ }
 }
 
 export async function cancel(request:Request,env:Env,payload:unknown){

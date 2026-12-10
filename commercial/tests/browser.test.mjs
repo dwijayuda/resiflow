@@ -16,7 +16,7 @@ after(async()=>{for(const c of contexts)await c.close().catch(()=>{});await brow
 async function context(){const c=await browser.newContext({acceptDownloads:true});contexts.push(c);c.on('request',r=>network.push({url:r.url(),body:r.postData()??''}));return c;}
 async function login(page,who){
  await page.goto(APP+'/');await expect(page.locator('#r7-login')).toBeEnabled({timeout:30000});await page.locator('#r7-login').click();
- await page.waitForURL(PROVIDER+'/authorize?*',{timeout:30000});await page.locator('#'+who).click();await page.waitForURL(APP+'/',{timeout:30000});await expect(page.locator('#r7-refresh')).toBeEnabled({timeout:30000});
+ await page.waitForURL(PROVIDER+'/authorize?*',{timeout:30000});await page.locator('#'+who).click();await page.waitForURL(url=>url.origin===APP&&url.pathname==='/'&&!url.search,{timeout:30000});await expect(page.locator('#r7-refresh')).toBeEnabled({timeout:30000});
 }
 async function workspace(page){const d=page.locator('.r2-workspace > details');if(!await d.evaluate(e=>e.open))await d.locator(':scope > summary').click();await expect(page.locator('#r2-parser')).toContainText('Pemroses PDF lokal siap',{timeout:30000});}
 async function scope(page,id){await expect(page.locator('#r7-profile')).toBeEnabled({timeout:30000});await page.locator('#r7-profile').selectOption('acct-'+id);await expect(page.locator('#r2-current-profile')).toHaveText('acct-'+id);await workspace(page);}
@@ -68,6 +68,7 @@ test('R7 commercial build: actual sign-in, admin extension, local PDF/thermal, o
  const savedLedger=await m.evaluate(()=>localStorage.getItem('resiflow-r7-commercial-v1'));assert.ok(savedLedger&&!savedLedger.includes(CANARY)&&!savedLedger.includes(A)&&!savedLedger.includes('csrf'));
  assert.ok(!(await m.evaluate(()=>document.cookie)).includes('__Host-rf-session'));
  assert.ok(network.every(r=>!JSON.stringify(r).includes(CANARY)&&!JSON.stringify(r).includes(A)));
+ const providerStats=await runtime.provider.stats();assert.equal(providerStats.privacyFailures,0);assert.equal(providerStats.unexpectedCredentials,0);
  console.log('R7_BROWSER actual commercial dist, OIDC, D1 admin receipt, offline actual thermal, cross-tab suspension, existing-job settlement, pending logout and local archive recovery; shipment canary absent from '+network.length+' requests');
 });
 test('R7 authentic old R6 local workspace is recoverable but cannot bypass paid work', {timeout:90000},async()=>{
@@ -91,4 +92,15 @@ test('R7 a paid import prepared before cross-tab denial cannot commit after it',
  await m.evaluate(()=>window.__r7ReleaseRead());await expect(m.locator('#r2-message')).toContainText('Gagal:',{timeout:30000});await expect(m.locator('#r2-status')).toContainText('Revisi 1');
  const recovered=await exportWorkspace(m);assert.deepEqual(recovered.blobs,[]);assert.deepEqual(recovered.workspace.snapshot.batches[0].documents,[]);
  console.log('R7_BROWSER_COMMIT_RACE denial durably recorded in peer during async file read, no workspace revision or source commit');
+});
+
+// Failed real browser navigation must not expose provider text/code/state or grant access.
+test('R7 callback denial and provider outage navigate cleanly, permit retry, no credentials cross provider host', {timeout:90000},async()=>{
+ const c=await context(),p=await c.newPage();await p.goto(APP+'/');await workspace(p);
+ for(const who of ['denied','unavailable','badnonce']){
+  await expect(p.locator('#r7-login')).toBeEnabled({timeout:30000});await p.locator('#r7-login').click();await p.waitForURL(PROVIDER+'/authorize?*');await p.locator('#'+who).click();
+  await expect(p.locator('#r7-message')).toContainText('Masuk tidak berhasil',{timeout:30000});assert.equal(p.url(),APP+'/');await expect(p.locator('#r7-account-status')).toHaveText('Belum masuk');await expect(p.locator('#r2-create')).toBeDisabled();
+  assert.equal(await p.evaluate(async()=> (await fetch('/api/session',{cache:'no-store'})).status),401);assert.ok(!(await p.locator('body').innerText()).includes('SYNTHETIC_SECRET_DESCRIPTION'));
+ }
+ await login(p,'other');assert.equal(new URL(p.url()).origin,APP);const stats=await runtime.provider.stats();assert.equal(stats.privacyFailures,0);assert.equal(stats.unexpectedCredentials,0);
 });

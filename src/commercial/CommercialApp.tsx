@@ -27,7 +27,7 @@ export default function CommercialApp(){
  const sync=useCallback(()=>{try{setLedger(readLedger());}catch{setLedger(null);setMessage('Status akun tidak dapat dibaca; pemulihan lokal tetap tersedia.');}},[]);
  const safeChange=useCallback((value:boolean)=>{setSafe(value);if(value)void WorkspaceStore.recoveryProfiles().then(setRecovery).catch(()=>{});},[]);
  const refresh=useCallback(async()=>{await completeLogin();const s=await refreshMembership();setAdmin(!!s?.admin);setEmail(s?.email??null);sync();},[sync]);
- useEffect(()=>{let live=true;const initial=async()=>{try{await retryLogout();await refresh();if(live)setMessage('Status lokal diperiksa.');}catch{if(live)setMessage('Koneksi atau penyimpanan akun tidak tersedia.');}finally{sync();}};void initial();
+ useEffect(()=>{let live=true;const failed=location.hash==='#r7-auth-failed';if(failed)history.replaceState(history.state,'',location.pathname+location.search);const initial=async()=>{try{await retryLogout();await refresh();if(live)setMessage(failed?'Masuk tidak berhasil. Coba lagi atau batalkan proses masuk. Data lokal tetap tersedia.':'Status lokal diperiksa.');}catch{if(live)setMessage('Koneksi atau penyimpanan akun tidak tersedia.');}finally{sync();}};void initial();
  const off=observeMembership(sync),online=()=>void refresh().catch(()=>sync());
  window.addEventListener('online',online);const timer=window.setInterval(()=>void tickClock().catch(()=>sync()),5000);
  return()=>{live=false;off();window.removeEventListener('online',online);window.clearInterval(timer);};},[refresh,sync]);
