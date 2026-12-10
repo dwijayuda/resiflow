@@ -1,0 +1,66 @@
+name: R7c hosted operations offline verification
+on:
+  pull_request:
+    branches: [feature/r7c-staging-preflight]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: r7c-operations-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+jobs:
+  operations:
+    if: github.event.pull_request.head.ref == 'feature/r7c-hosted-operations' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      EXPECTED_BASE: 2c4e8b4d5fc542ab3d485252536d713210a8b2e6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact parent and additive operations-only scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "${{ github.event.pull_request.base.sha }}" = "$EXPECTED_BASE"
+          git merge-base --is-ancestor "$EXPECTED_BASE" HEAD
+          git diff --name-status "$EXPECTED_BASE" HEAD | awk -F '\t' '$1 != "A" || ($2 !~ /^commercial\/staging\/operations\/[A-Za-z0-9_.-]+$/ && $2 != "docs/R7C-HOSTED-OPERATIONS.md" && $2 != ".github/workflows/r7c-operations.yml") { bad=1 } END { if (NR == 0 || bad) exit 1 }'
+          test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${CLOUDFLARE_ACCOUNT_ID:-}${GOOGLE_CLIENT_SECRET:-}${CF_API_TOKEN:-}"
+          printf 'R7C_OPS_HEAD %s\n' "$(git rev-parse HEAD)"
+      - name: Install accepted locks and build commercial bytes
+        run: |
+          npm ci --no-audit --no-fund
+          (cd commercial && npm ci --no-audit --no-fund)
+          (cd commercial/staging && npm ci --no-audit --no-fund)
+          git diff --exit-code -- package-lock.json commercial/package-lock.json commercial/staging/package-lock.json
+          npm run build:commercial
+      - name: Actual pinned Wrangler synthetic local configuration parsing
+        working-directory: commercial
+        run: node --experimental-strip-types staging/operations/schema-check.mjs
+      - name: Offline preflight, operational mutation tests, actual local workerd and D1, provenance
+        working-directory: commercial
+        env:
+          R7C_OPS_MANIFEST: ${{ runner.temp }}/r7c-local-manifest.json
+        run: node --experimental-strip-types --test --test-concurrency=1 --test-timeout=240000 staging/preflight.test.mjs staging/operations/operations.test.mjs
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Actual owner ceremony and backup authenticator
+        working-directory: commercial
+        run: node --experimental-strip-types --test --test-concurrency=1 --test-timeout=180000 staging/operations/owner-browser.test.mjs
+      - name: Ensure original runtime, locks and tracked files unchanged
+        run: git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r7c-local-provenance
+          path: ${{ runner.temp }}/r7c-local-manifest.json
+          if-no-files-found: error
