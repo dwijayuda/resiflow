@@ -13,7 +13,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "build:legacy-test": "npm run assets && vite build --config tests/legacy-harness/vite.config.ts",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "build:commercial": "npm run assets && tsc --noEmit && vite build --mode commercial --outDir dist-commercial && node scripts/build-offline.mjs commercial"
   },
   "dependencies": {
     "@zxing/library": "0.21.3",

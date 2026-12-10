@@ -26,6 +26,7 @@ export class WorkspaceStore implements LocalRepository {
  static async open(profile='local',options:{databaseName?:string;fault?:Fault}={}){
   assert(isId(profile),'invalid local profile');return new WorkspaceStore(await database(options.databaseName??DB),profile,options.fault);
  }
+ static async recoveryProfiles():Promise<string[]>{const db=await database(DB);try{return await transaction<string[]>(db,['records'],'readonly',(tx,done,fail)=>request(tx.objectStore('records').getAllKeys(),keys=>done([...new Set(keys.filter(Array.isArray).map(k=>k[0]).filter(isId))].sort()),fail));}finally{db.close();}}
  close(){this.db.close();}
  async list():Promise<RecordMeta[]>{
   return transaction(this.db,['records'],'readonly',(tx,done,fail)=>request(tx.objectStore('records').getAll(recordsFor(this.profile)),rows=>done(rows as RecordMeta[]),fail));
@@ -39,21 +40,21 @@ export class WorkspaceStore implements LocalRepository {
   });
  }
  async read(id:string):Promise<Snapshot>{const {meta,bundle}=await this.inspect(id);assert(!meta.quarantined,'imported operational claims require review');await validateBundle(bundle);return bundle.workspace.snapshot;}
- private async insert(input:Bundle,sourceId:string|null,quarantined:boolean):Promise<RecordMeta>{
+ private async insert(input:Bundle,sourceId:string|null,quarantined:boolean,authorize?:()=>void):Promise<RecordMeta>{
   const bundle=structuredClone(input);await validateBundle(bundle);
   const id=bundle.workspace.snapshot.workspaceId,meta:RecordMeta={profile:this.profile,id,workspace:bundle.workspace,quarantined,sourceId,checkpoint:null};
   return transaction(this.db,['records','pdfs'],'readwrite',(tx,done)=>{
-   tx.objectStore('records').add(meta);for(const blob of bundle.blobs)tx.objectStore('pdfs').add({...blob,profile:this.profile,id});this.fault?.('after-writes',tx);done(meta);
+   authorize?.();tx.objectStore('records').add(meta);for(const blob of bundle.blobs)tx.objectStore('pdfs').add({...blob,profile:this.profile,id});this.fault?.('after-writes',tx);done(meta);
   });
  }
- async create(name:string){return this.insert({workspace:freshWorkspace(name),blobs:[]},null,false);}
+ async create(name:string,authorize?:()=>void){return this.insert({workspace:freshWorkspace(name),blobs:[]},null,false,authorize);}
  // Restore never overwrites any existing workspace. Original ID is retained as provenance.
  async restoreCopy(input:Bundle){
   const b=structuredClone(input);await validateBundle(b);
   const sourceId=b.workspace.snapshot.workspaceId;b.workspace.snapshot.workspaceId=crypto.randomUUID();b.workspace.snapshot.revision=0;
   return this.insert(b,sourceId,hasOperationalHistory(b.workspace));
  }
- async write(id:string,expectedRevision:number,input:Bundle):Promise<CommitReceipt>{
+ async write(id:string,expectedRevision:number,input:Bundle,authorize?:()=>void):Promise<CommitReceipt>{
   const next=structuredClone(input);await validateBundle(next);
   assert(next.workspace.snapshot.workspaceId===id&&next.workspace.snapshot.revision===expectedRevision+1,'invalid next revision');
   // Check lineage against the immutable prior transaction snapshot. CAS repeated in write transaction.
@@ -67,7 +68,7 @@ export class WorkspaceStore implements LocalRepository {
   return transaction(this.db,['records','pdfs'],'readwrite',(tx,done,fail)=>{
    const records=tx.objectStore('records'),pdfs=tx.objectStore('pdfs');
    request(records.get([this.profile,id]),value=>{const current=value as RecordMeta|undefined;assert(current&&!current.quarantined&&current.workspace.snapshot.revision===expectedRevision,'workspace conflict; reload');
-    for(const blob of next.blobs)if(!oldHashes.has(blob.sha256))pdfs.add({...blob,profile:this.profile,id});
+    authorize?.();for(const blob of next.blobs)if(!oldHashes.has(blob.sha256))pdfs.add({...blob,profile:this.profile,id});
     records.put({...current,workspace:next.workspace});this.fault?.('after-writes',tx);
     done({workspaceId:id,revision:next.workspace.snapshot.revision,durability:'browser-transaction'});
    },fail);

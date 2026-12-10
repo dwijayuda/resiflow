@@ -3,7 +3,8 @@ import {readdir,readFile,mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {deflateSync} from 'node:zlib';
 import {join} from 'node:path';
-const root=new URL('../dist/',import.meta.url);
+const mode=process.argv[2];if(mode!==undefined&&mode!=='commercial')throw Error('Unknown build mode');
+const root=new URL(mode==='commercial'?'../dist-commercial/':'../dist/',import.meta.url);
 const digest=b=>createHash('sha256').update(b).digest('base64');
 function crc32(b){let c=0xffffffff;for(const v of b){c^=v;for(let i=0;i<8;i++)c=(c>>>1)^(0xedb88320&-(c&1));}return (c^0xffffffff)>>>0;}
 function chunk(type,data){const tag=Buffer.from(type),head=Buffer.alloc(8),tail=Buffer.alloc(4);head.writeUInt32BE(data.length);tag.copy(head,4);tail.writeUInt32BE(crc32(Buffer.concat([tag,data])));return Buffer.concat([head,data,tail]);}
@@ -18,7 +19,7 @@ const entries=await Promise.all(paths.map(async p=>[p,'sha256-'+digest(await rea
 const version=createHash('sha256').update(JSON.stringify(entries)).update(await readFile(new URL(import.meta.url))).digest('hex');
 const worker=`// Generated from exact build bytes. No runtime cache discovery.
 const VERSION=${JSON.stringify(version)},NAME='resiflow-app:'+VERSION,ASSETS=new Map(${JSON.stringify(entries)});
-async function verified(path){const integrity=ASSETS.get(path);if(!integrity)throw Error('Asset not allowed');const r=await fetch(new Request(new URL(path,self.location.origin),{credentials:'omit',cache:'no-store',redirect:'error',integrity}));if(!r.ok||r.redirected||r.type==='opaque')throw Error('Asset unavailable');return r;}
+async function verified(path){const integrity=ASSETS.get(path);if(!integrity)throw Error('Asset not allowed');const r=await fetch(new Request(new URL(path==='/index.html'?'/':path,self.location.origin),{credentials:'omit',cache:'no-store',redirect:'error',integrity}));if(!r.ok||r.redirected||r.type==='opaque')throw Error('Asset unavailable');return r;}
 async function intact(path,response){if(!response.ok||response.redirected||response.type==='opaque')return false;try{const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await response.clone().arrayBuffer()));return ASSETS.get(path)==='sha256-'+btoa(String.fromCharCode(...hash));}catch{return false;}}
 self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(NAME),paths=[...ASSETS.keys()];try{for(let i=0;i<paths.length;i+=8){const settled=await Promise.allSettled(paths.slice(i,i+8).map(async path=>{await cache.put(path,await verified(path));}));if(settled.some(r=>r.status==='rejected'))throw Error('Incomplete application build');}}catch(e){await caches.delete(NAME);throw e;}})());});
 // Deliberately no skipWaiting, clients.claim, automatic reload, or mutation of workspace storage.

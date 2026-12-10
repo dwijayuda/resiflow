@@ -1,0 +1,19 @@
+{
+  // Local-only candidate; not an authorized deploy configuration.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "resiflow-r7-local-only",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-07",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {"enabled": false},
+  "assets": {
+    "directory": "../dist-commercial",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api", "/api/*", "/auth", "/auth/*"]
+  },
+  "vars": {"APP_ORIGIN": "http://127.0.0.1:8787"},
+  "ratelimits": [{"name":"RATE_LIMIT","namespace_id":"7001","simple":{"limit":120,"period":60}}],
+  "d1_databases": [{"binding": "DB", "database_name": "resiflow-r7-local-only", "database_id": "00000000-0000-4000-8000-000000000001", "migrations_dir": "migrations", "remote": false}]
+}
