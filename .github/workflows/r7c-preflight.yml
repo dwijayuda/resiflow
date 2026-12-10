@@ -35,7 +35,7 @@ jobs:
           test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${CLOUDFLARE_ACCOUNT_ID:-}${GOOGLE_CLIENT_SECRET:-}"
           git diff --name-only "$EXPECTED_BASE" HEAD | while IFS= read -r path; do
             case "$path" in
-              .github/workflows/r7c-preflight.yml|.github/workflows/r7c-security.yml|commercial/staging/*|commercial/wrangler.staging.json.example|commercial/wrangler.security-test.jsonc|commercial/migrations/0003_staging_security.sql|commercial/src/db.ts|commercial/src/index.ts|commercial/tsconfig.json|commercial/tests/local-runtime.mjs|src/commercial/ledger.ts|src/commercial/CommercialApp.tsx|src/commercial/stepup.ts|docs/R7C-PREFLIGHT.md|docs/R7C-SECURITY.md) ;;
+              .github/workflows/r7c-preflight.yml|.github/workflows/r7c-security.yml|commercial/staging/*|commercial/wrangler.staging.json.example|commercial/wrangler.security-test.jsonc|commercial/wrangler.security-provider-test.jsonc|commercial/migrations/0003_staging_security.sql|commercial/src/db.ts|commercial/src/index.ts|commercial/tsconfig.json|commercial/tests/local-runtime.mjs|commercial/tests/synthetic-provider.mjs|commercial/tests/provider-worker.ts|commercial/tests/harness.ts|src/commercial/ledger.ts|src/commercial/CommercialApp.tsx|src/commercial/stepup.ts|docs/R7C-PREFLIGHT.md|docs/R7C-SECURITY.md) ;;
               *) echo "Unexpected changed path: $path"; exit 1 ;;
             esac
           done

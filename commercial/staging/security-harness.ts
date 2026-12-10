@@ -6,7 +6,7 @@ import {makeProvider} from '../src/provider.ts';
 import {sha256} from '../src/auth.ts';
 import type {Env} from '../src/db.ts';
 import type {RegistrationResponseJSON} from '@simplewebauthn/server';
-const APP='http://127.0.0.1:8787',base='http://127.0.0.2:8788',account='00000000-0000-4000-8000-000000000001',member='00000000-0000-4000-8000-000000000003';
+const APP='http://localhost:8787',base='http://127.0.0.2:8788',account='00000000-0000-4000-8000-000000000001',member='00000000-0000-4000-8000-000000000003';
 type TestEnv=Env&{SYNTHETIC_PROVIDER:Fetcher};
 let enrollment:{challenge:string;expires:number}|null=null;
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});

@@ -60,7 +60,7 @@ async function finish(env:Env,a:Actor,payload:unknown){
 }
 export function createStagingWorker(factory:(env:Env)=>Provider|null=googleProvider,localFixture=false){
  const extension:SecurityExtension={
-  async before(env){const u=new URL(env.APP_ORIGIN);requireValue(u.origin===env.APP_ORIGIN&&(u.protocol==='https:'||localFixture&&u.origin==='http://127.0.0.1:8787'),503,'configuration_unavailable');requireValue(await env.DB.prepare('SELECT id FROM staging_policy WHERE id=1 AND origin=? AND rp_id=?').bind(u.origin,u.hostname).first(),503,'configuration_unavailable');},
+  async before(env){const u=new URL(env.APP_ORIGIN);requireValue(u.origin===env.APP_ORIGIN&&(u.protocol==='https:'||localFixture&&u.origin==='http://localhost:8787'),503,'configuration_unavailable');requireValue(await env.DB.prepare('SELECT id FROM staging_policy WHERE id=1 AND origin=? AND rp_id=?').bind(u.origin,u.hostname).first(),503,'configuration_unavailable');},
   routes:new Map([['/api/admin/stepup/start','POST'],['/api/admin/stepup/finish','POST']]),
   async handle(path,env,a,payload){return path==='/api/admin/stepup/start'?start(env,a,payload):finish(env,a,payload);}
  };

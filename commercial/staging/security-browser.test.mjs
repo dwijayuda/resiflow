@@ -4,9 +4,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium,expect} from '@playwright/test';
 import {startLocal} from '../tests/local-runtime.mjs';
-import {APP,PROVIDER} from '../tests/synthetic-provider.mjs';
+import {PROVIDER} from '../tests/synthetic-provider.mjs';
+import {readFile} from 'node:fs/promises';
+const APP='http://localhost:8787',CANARY='R7C-LOCAL-SHIPMENT-CANARY-62f0';
 const prefix='/api/admin/stepup/',admin='00000000-0000-4000-8000-000000000001',member='00000000-0000-4000-8000-000000000003';
-const initialSql="INSERT INTO staging_policy VALUES(1,'http://127.0.0.1:8787','127.0.0.1'); INSERT INTO staging_audience VALUES('synthetic-admin',1),('synthetic-admin2',1),('synthetic-member',1),('synthetic-disabled',1);";
+const initialSql="INSERT INTO staging_policy VALUES(1,'http://localhost:8787','localhost'); INSERT INTO staging_audience VALUES('synthetic-admin',1),('synthetic-admin2',1),('synthetic-member',1),('synthetic-disabled',1);";
 const fixture=async(name,body={})=>{
  const r=await fetch(APP+'/__r7_test/r7c-'+name,{method:'POST',headers:{'content-type':'application/json','x-local-test':'synthetic-fixture-only'},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
  return {status:r.status,data:await r.json()};
@@ -45,13 +47,15 @@ function editClient(proof,fields){const data=JSON.parse(Buffer.from(proof.respon
 function flip(proof,field,index,mask){const b=Buffer.from(proof.response[field],'base64url');b[index]^=mask;proof.response[field]=b.toString('base64url');}
 async function token(page){return (await page.context().cookies(APP)).find(c=>c.name==='__Host-rf-session').value;}
 test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D1 boundary', {timeout:240000},async t=>{
- const runtime=await startLocal('wrangler.security-test.jsonc',initialSql);let browser;
+ const runtime=await startLocal('wrangler.security-test.jsonc',initialSql,APP,'wrangler.security-provider-test.jsonc');let browser;
  try{
   browser=await chromium.launch({headless:true});
-  const a=await browser.newContext(),m=await browser.newContext(),denied=await browser.newContext(),a2=await browser.newContext();
+  const a=await browser.newContext(),m=await browser.newContext({acceptDownloads:true}),denied=await browser.newContext(),a2=await browser.newContext();
+  const network=[];for(const c of [a,m,denied,a2])c.on('request',r=>network.push({url:r.url(),body:r.postData()??''}));
+  async function phase(name,fn){let passed=false;await t.test(name,async()=>{await fn();passed=true;});if(!passed)throw Error('Required R7c phase failed: '+name);}
   const p=await a.newPage(),mp=await m.newPage(),dp=await denied.newPage(),p2=await a2.newPage();
   const cdp=await a.newCDPSession(p);await cdp.send('WebAuthn.enable');const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
-  await t.test('audience deny before account/session creation and owner policy cannot be removed',async()=>{
+  await phase('audience deny before account/session creation and owner policy cannot be removed',async()=>{
    assert.deepEqual(await fixture('policy-check'),{status:200,data:{immutable:true}});
    await login(dp,'other',false);const state=(await fixture('inspect')).data;assert.equal(state[5].n,0);
    await login(mp,'member');assert.equal((await request(mp,prefix+'start',{})).status,403);
@@ -60,7 +64,7 @@ test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D
    assert.equal((await request(p,'/api/admin/preview',intent)).status,403);
    assert.equal((await request(p,prefix+'start',{})).status,403); // no enrollment
   });
-  await t.test('owner-controlled verified registration with actual browser credential, no public enrollment endpoint',async()=>{
+  await phase('owner-controlled verified registration with actual browser credential, no public enrollment endpoint',async()=>{
    const start=await fixture('enroll-start');assert.equal(start.status,200);
    const registered=await register(p,start.data);
    const r=await fixture('enroll-finish',registered);assert.equal(r.status,200);assert.equal(r.data.id,registered.id);
@@ -68,7 +72,7 @@ test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D
    assert.equal((await request(p,'/api/admin/stepup/enroll',{})).status,404);
    const before=await fixture('credential-state');assert.equal(before.data.active,1);
   });
-  await t.test('forged origin, challenge, cross-origin, RP hash, signature, credential and UP/UV rejected',async()=>{
+  await phase('forged origin, challenge, cross-origin, RP hash, signature, credential and UP/UV rejected',async()=>{
    const opts=await fresh(p),proof=await assertion(p,opts);
    for(const bad of [
     tamper(proof,x=>editClient(x,{origin:'https://wrong.example'})),
@@ -85,7 +89,7 @@ test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D
    await cdp.send('WebAuthn.setUserVerified',{authenticatorId,isUserVerified:true});
    assert.equal((await fixture('inspect')).data[0].n,0);
   });
-  await t.test('one-time challenge, actual UV, concurrent finish, session binding and expiry',async()=>{
+  await phase('one-time challenge, actual UV, concurrent finish, session binding and expiry',async()=>{
    const opts=await fresh(p),proof=await assertion(p,opts);
    await login(p2,'stale');assert.equal((await finish(p2,proof)).status,401);
    const raced=await Promise.all([finish(p,proof),finish(p,proof)]);
@@ -96,7 +100,7 @@ test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D
    await fixture('expire-proof');const expired=await assertion(p,await fresh(p));await fixture('expire');
    assert.equal((await finish(p,expired)).status,401);assert.equal((await request(p,'/api/admin/preview',intent)).status,403);
   });
-  await t.test('actual commercial browser UI step-up, guarded membership receipt and denied replay',async()=>{
+  await phase('actual commercial browser UI step-up, guarded membership receipt and denied replay',async()=>{
    await expect(p.locator('#r7c-admin-stepup')).toBeVisible({timeout:30000});await p.locator('#r7c-admin-stepup').click();
    await expect(p.locator('#r7-admin-status')).toContainText('Autentikasi admin terverifikasi',{timeout:30000});
    await p.locator('#r7-admin-load').click();await expect(p.locator('#r7-admin-status')).toContainText('Daftar akun dibaca');
@@ -106,19 +110,32 @@ test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D
    const state=(await fixture('inspect')).data;assert.equal(state[3].n,1);assert.equal(state[4].revision,1);
    const session=(await request(mp,'/api/session')).data;assert.equal(session.entitled,true);
   });
-  await t.test('actual DB write guard rejects expired proof even when original Google freshness is recent',async()=>{
+  await phase('actual staging browser offline install and bounded paid-work grant',async()=>{
+   await mp.locator('#r7-refresh').click();await expect(mp.locator('#r7-account-status')).toContainText('Keanggotaan terverifikasi',{timeout:30000});
+   await expect(mp.locator('#r7-profile')).toBeEnabled();await mp.locator('#r7-profile').selectOption('acct-'+member);
+   await expect(mp.locator('#r2-current-profile')).toHaveText('acct-'+member);
+   const details=mp.locator('.r2-workspace > details');if(!await details.evaluate(e=>e.open))await details.locator(':scope > summary').click();
+   await expect(mp.locator('#r2-parser')).toContainText('Pemroses PDF lokal siap',{timeout:30000});
+   await expect(mp.locator('#r2-create')).toBeEnabled({timeout:30000});await mp.locator('#r2-name').fill(CANARY);await mp.locator('#r2-create').click();await expect(mp.locator('#r2-status')).toContainText('Revisi 0');
+   await mp.locator('#r2-add-batch').click();await expect(mp.locator('#r2-status')).toContainText('Revisi 1');
+   await mp.evaluate(async()=>{await navigator.serviceWorker.ready;});
+   await m.setOffline(true);try{await expect(mp.locator('#r2-create')).toBeEnabled();assert.equal(await mp.evaluate(()=>navigator.onLine),false);}finally{await m.setOffline(false);}
+  });
+  await phase('actual DB write guard rejects expired proof even when original Google freshness is recent',async()=>{
    const preview=await request(p,'/api/admin/preview',{target:member,revision:1,action:'suspend'});assert.equal(preview.status,200);
    await fixture('expire-proof');const op={operationId:crypto.randomUUID(),previewId:preview.data.previewId};
    assert.equal((await request(p,'/api/admin/commit',op)).status,403);
    assert.equal((await fixture('direct-guard',{...op,token:await token(p)})).status,409);
    const state=(await fixture('inspect')).data;assert.equal(state[3].n,1);assert.equal(state[4].revision,1);
   });
-  await t.test('audience revocation denies live session and re-enable cannot revive old session',async()=>{
+  await phase('audience revocation denies live session and re-enable cannot revive old session',async()=>{
    await fixture('revoke-audience');assert.equal((await request(mp,'/api/session')).status,401);
+   await mp.locator('#r7-refresh').click();await expect(mp.locator('#r2-create')).toBeDisabled({timeout:30000});
+   const downloaded=mp.waitForEvent('download');await expect(mp.locator('#r2-download')).toBeEnabled();await mp.locator('#r2-download').click();const archive=await readFile(await(await downloaded).path());assert.ok(archive.length>100);
    await fixture('restore-audience');assert.equal((await request(mp,'/api/session')).status,401);
    await login(mp,'member');assert.equal((await request(mp,'/api/session')).data.entitled,true);
   });
-  await t.test('role and credential revocation invalidate proof, old auth generation is denied',async()=>{
+  await phase('role and credential revocation invalidate proof, old auth generation is denied',async()=>{
    assert.equal((await finish(p,await assertion(p,await fresh(p)))).status,200);
    const preview=await request(p,'/api/admin/preview',{target:member,revision:1,action:'suspend'});assert.equal(preview.status,200);
    const priorToken=await token(p);await fixture('revoke-role');
@@ -132,6 +149,7 @@ test('R7c actual local staging Google-shaped OIDC, virtual WebAuthn and atomic D
    const state=(await fixture('inspect')).data;assert.equal(state[0].n,0);assert.equal(state[2].n,0);assert.equal(state[3].n,1);
   });
   const stats=await runtime.provider.stats();assert.equal(stats.privacyFailures,0);assert.equal(stats.unexpectedCredentials,0);
-  console.log('R7C_BROWSER actual Chromium virtual CTAP2 registration and assertions; D1 audience, proof, transaction and revocation; no provider credential violation');
+  assert.ok(network.every(r=>!r.url.includes(CANARY)&&!r.body.includes(CANARY)),'shipment canary sent to network');
+  console.log('R7C_BROWSER actual Chromium virtual CTAP2 registration and assertions; D1 audience, proof, transaction and revocation; local offline work and archive recovery; shipment canary absent from '+network.length+' requests; no provider credential violation');
  }finally{await browser?.close();await runtime.close();}
 });

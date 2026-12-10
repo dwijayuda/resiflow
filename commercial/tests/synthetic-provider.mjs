@@ -2,9 +2,10 @@
 // Host-only app cookies cannot be sent to 127.0.0.2, even though both are loopback.
 import {createServer} from 'node:http';
 export const APP='http://127.0.0.1:8787',PROVIDER='http://127.0.0.2:8788',CLIENT='synthetic-client',SECRET='synthetic-secret-only';
-export async function syntheticProvider(){
+export async function syntheticProvider(app=APP){
+ if(![APP,'http://localhost:8787'].includes(app))throw Error('fixture origin only');
  let unexpectedCredentials=0;
- const forward=async path=>fetch(APP+'/__r7_provider'+path,{headers:{'x-r7-provider-bridge':'local-synthetic-only'},redirect:'manual',signal:AbortSignal.timeout(10000)});
+ const forward=async path=>fetch(app+'/__r7_provider'+path,{headers:{'x-r7-provider-bridge':'local-synthetic-only'},redirect:'manual',signal:AbortSignal.timeout(10000)});
  const server=createServer(async(req,res)=>{
   try{
    if(req.headers.cookie||req.headers.authorization){unexpectedCredentials++;res.writeHead(400);res.end('Unexpected credentials');return;}

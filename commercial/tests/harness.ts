@@ -9,7 +9,7 @@ const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,
 export default {async fetch(request:Request,env:Env){
  const u=new URL(request.url);
  if(!u.pathname.startsWith('/__r7_test/'))return worker.fetch(request,env);
- if(u.origin!=='http://127.0.0.1:8787'||request.method!=='POST'||request.headers.get('x-local-test')!=='synthetic-fixture-only')return json({error:'test_harness_denied'},403);
+ if(u.origin!==env.APP_ORIGIN||!['http://127.0.0.1:8787','http://localhost:8787'].includes(u.origin)||request.method!=='POST'||request.headers.get('x-local-test')!=='synthetic-fixture-only')return json({error:'test_harness_denied'},403);
  try{
   if(u.pathname==='/__r7_test/seed'){
    const row=await env.DB.prepare('SELECT unixepoch() now').first<{now:number}>();const now=row!.now;

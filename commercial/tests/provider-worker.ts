@@ -1,6 +1,6 @@
 // Test-only OIDC authority. Separate workerd service, no app DB/bindings.
 import {generateKeyPair,exportJWK,SignJWT} from 'jose';
-const APP='http://127.0.0.1:8787',PROVIDER='http://127.0.0.2:8788',CLIENT='synthetic-client',SECRET='synthetic-secret-only';
+const DEFAULT_APP='http://127.0.0.1:8787',PROVIDER='http://127.0.0.2:8788',CLIENT='synthetic-client',SECRET='synthetic-secret-only';
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
 async function digest(v:string){return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
 type Flow={state:string;nonce:string;challenge:string};
@@ -12,8 +12,9 @@ let signing:ReturnType<typeof generate>|undefined;
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
 const json=(status:number,v:unknown)=>new Response(JSON.stringify(v),{status,headers:{...headers,'Content-Type':'application/json'}});
 const redirect=(u:string)=>new Response(null,{status:303,headers:{...headers,Location:u}});
-export default {async fetch(req:Request){
+export default {async fetch(req:Request,env:{APP_ORIGIN?:string}){
  try{
+  const APP=env.APP_ORIGIN??DEFAULT_APP;if(![DEFAULT_APP,'http://localhost:8787'].includes(APP))return json(503,{error:'fixture_origin'});
   const u=new URL(req.url);if(req.headers.has('cookie')||req.headers.has('authorization')){privacyFailures++;return json(400,{error:'unexpected_credentials'});}
   if(req.method==='GET'&&u.pathname==='/stats')return json(200,{exchanges,privacyFailures,jwksRequests,redirects,redirectArrivals,lastToken,lastStage});
   if(u.pathname==='/redirect-sink'){redirectArrivals++;return json(500,{error:'redirect_should_not_be_followed'});}
